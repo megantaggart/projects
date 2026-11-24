@@ -1,0 +1,214 @@
+substitutions:
+  # Provisional board and pins: verify against the actual ESP before flashing.
+  board: esp32-s3-devkitc-1
+  i2c_sda: GPIO8
+  i2c_scl: GPIO9
+  ntp_server: pi-gps.home.arpa
+  clock_style: "0"
+  clock_24_hour: "true"
+  clock_show_date: "false"
+  panel_service: 000000fa-0000-1000-8000-00805f9b34fb
+  panel_write: 0000fa02-0000-1000-8000-00805f9b34fb
+  panel_notify: 0000fa03-0000-1000-8000-00805f9b34fb
+
+esphome:
+  name: kitchen-clock
+  friendly_name: Kitchen Clock
+  min_version: 2026.11.0
+  includes:
+    - ipixel_clock.h
+
+esp32:
+  board: ${board}
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Keep the existing clock running through an AP/server outage.
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# Home Assistant is optional; no API client is required for this clock to run.
+time:
+  - platform: sntp
+    id: gps_time
+    timezone: Europe/London
+    # Explicitly use only the local Chrony server. No public fallback.
+    servers:
+      - ${ntp_server}
+    update_interval: 5min
+    on_time_sync:
+      then:
+        - lambda: |-
+            kitchen_clock::panel_state.ntp_sync(millis());
+            ESP_LOGI("kitchen_clock", "SNTP update received from configured Chrony source");
+
+i2c:
+  sda: ${i2c_sda}
+  scl: ${i2c_scl}
+  scan: true
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+  # Useful for finding the panel MAC before putting it in secrets.yaml.
+  on_ble_advertise:
+    then:
+      - lambda: |-
+          const std::string name = x.get_name();
+          if (name.rfind("LED_BLE_", 0) == 0) {
+            char address[18];
+            ESP_LOGI("kitchen_clock", "iPixel candidate: %s %s", name.c_str(), x.address_str_to(address));
+          }
+
+ble_client:
+  - id: panel
+    mac_address: !secret panel_mac
+    auto_connect: true
+    on_connect:
+      then:
+        - lambda: |-
+            kitchen_clock::panel_state.connect(millis());
+            ESP_LOGI("kitchen_clock", "Panel connected; time, clock mode and brightness pending");
+    on_disconnect:
+      then:
+        - script.stop: update_panel
+        - lambda: |-
+            kitchen_clock::panel_state.disconnect();
+            ESP_LOGW("kitchen_clock", "Panel disconnected; waiting for BLE reconnect");
+
+sensor:
+  - platform: bh1750
+    id: ambient_lux
+    name: Ambient light
+    address: 0x23
+    update_interval: 1s
+    on_value:
+      then:
+        - lambda: kitchen_clock::panel_state.sample(x, millis());
+
+  - platform: ble_client
+    type: characteristic
+    id: panel_response
+    ble_client_id: panel
+    internal: true
+    service_uuid: ${panel_service}
+    characteristic_uuid: ${panel_notify}
+    notify: true
+    update_interval: never
+    lambda: |-
+      kitchen_clock::panel_state.notification(x);
+      return 0.0f;
+
+  - platform: template
+    name: Brightness requested
+    unit_of_measurement: '%'
+    accuracy_decimals: 0
+    update_interval: 5s
+    lambda: return std::lround(kitchen_clock::panel_state.brightness);
+
+  - platform: template
+    name: Seconds since NTP update
+    unit_of_measurement: s
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: |-
+      const auto &state = kitchen_clock::panel_state;
+      return state.ntp_received ? (millis() - state.ntp_at) / 1000.0f : NAN;
+
+binary_sensor:
+  - platform: template
+    name: Ambient sensor valid
+    lambda: return kitchen_clock::panel_state.ambient_valid(millis());
+  - platform: template
+    name: Panel connected
+    lambda: return kitchen_clock::panel_state.connected;
+  - platform: template
+    name: Clock commands acknowledged
+    lambda: return kitchen_clock::panel_state.clock_confirmed;
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: kitchen_clock::panel_state.tick(id(gps_time).now(), millis());
+      - if:
+          condition:
+            and:
+              - not:
+                  script.is_running: update_panel
+              - lambda: |-
+                  return kitchen_clock::panel_state.clock_due(id(gps_time).now(), millis()) ||
+                         kitchen_clock::panel_state.brightness_due(millis());
+          then:
+            - script.execute: update_panel
+
+# One writer serializes all packets and waits for panel ACKs. Built-in BLE
+# writes are best effort, so completion of ble_write alone is not success.
+script:
+  - id: update_panel
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return kitchen_clock::panel_state.clock_due(id(gps_time).now(), millis());
+          then:
+            - lambda: kitchen_clock::panel_state.begin(kitchen_clock::Command::TIME, millis());
+            - ble_client.ble_write:
+                id: panel
+                service_uuid: ${panel_service}
+                characteristic_uuid: ${panel_write}
+                value: !lambda return kitchen_clock::time_packet(id(gps_time).now());
+            - wait_until:
+                condition:
+                  lambda: return kitchen_clock::panel_state.acknowledgement || !kitchen_clock::panel_state.connected;
+                timeout: 2s
+            - if:
+                condition:
+                  lambda: return kitchen_clock::panel_state.finish(millis());
+                then:
+                  - lambda: kitchen_clock::panel_state.begin(kitchen_clock::Command::CLOCK, millis());
+                  - ble_client.ble_write:
+                      id: panel
+                      service_uuid: ${panel_service}
+                      characteristic_uuid: ${panel_write}
+                      value: !lambda |-
+                        return kitchen_clock::clock_packet(id(gps_time).now(), ${clock_style},
+                                                           ${clock_24_hour}, ${clock_show_date});
+                  - wait_until:
+                      condition:
+                        lambda: return kitchen_clock::panel_state.acknowledgement || !kitchen_clock::panel_state.connected;
+                      timeout: 2s
+                  - lambda: |-
+                      if (kitchen_clock::panel_state.finish(millis()))
+                        ESP_LOGI("kitchen_clock", "Panel acknowledged local time and clock mode");
+                      else
+                        ESP_LOGW("kitchen_clock", "Clock mode ACK absent; retry after 10 seconds");
+                else:
+                  - logger.log:
+                      level: WARN
+                      format: "Time ACK absent; retry after 10 seconds"
+      - if:
+          condition:
+            lambda: return kitchen_clock::panel_state.brightness_due(millis());
+          then:
+            - lambda: kitchen_clock::panel_state.begin(kitchen_clock::Command::BRIGHTNESS, millis());
+            - ble_client.ble_write:
+                id: panel
+                service_uuid: ${panel_service}
+                characteristic_uuid: ${panel_write}
+                value: !lambda return kitchen_clock::brightness_packet(kitchen_clock::panel_state.sending_brightness);
+            - wait_until:
+                condition:
+                  lambda: return kitchen_clock::panel_state.acknowledgement || !kitchen_clock::panel_state.connected;
+                timeout: 2s
+            - lambda: |-
+                if (!kitchen_clock::panel_state.finish(millis()))
+                  ESP_LOGW("kitchen_clock", "Brightness ACK absent; retry after 10 seconds");

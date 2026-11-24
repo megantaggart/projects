@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kitchen clock · panel emulator</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <header><div><p class="eyebrow">Kitchen clock / workbench</p><h1>A little light.<br>Always on time.</h1></div><span id="mode" class="badge">Connecting…</span></header>
+    <section class="panel-section" aria-label="Emulated LED clock">
+      <div class="panel-shell"><canvas id="panel" width="1152" height="192" role="img" aria-label="96 by 16 pixel clock"></canvas></div>
+      <div class="panel-caption"><span>96 × 16 · iPixel panel simulation</span><span id="zone">Europe/London</span></div>
+    </section>
+    <p id="notice" class="notice" role="status">Loading controller state…</p>
+    <div class="workbench">
+      <section class="controls"><h2>Room light</h2><div class="lux-value"><span id="lux-value">100</span><small>lux</small></div>
+        <label for="lux">Simulated ambient light</label><input id="lux" type="range" min="0" max="1000" value="100">
+        <div class="range-labels"><span>Dark kitchen</span><span>Daylight</span></div>
+        <div class="presets"><button data-lux="0">Night</button><button data-lux="40">Evening</button><button data-lux="500">Daylight</button></div>
+        <label class="check"><input id="sensor-fault" type="checkbox"> Simulate light sensor failure</label>
+        <div class="brightness"><div><span>Panel brightness</span><strong id="brightness">—</strong></div><meter id="brightness-meter" min="0" max="100" value="0">0</meter><small id="dimming-status">Smoothing room light changes</small></div>
+      </section>
+      <section class="status"><h2>Controller</h2><dl>
+        <div><dt>Time source</dt><dd id="source">—</dd></div><div><dt>Source health</dt><dd id="health">—</dd></div>
+        <div><dt>UK local time</dt><dd id="local">—</dd></div><div><dt>NTP sample age</dt><dd id="sample-age">—</dd></div>
+        <div><dt>Panel time set</dt><dd id="clock-age">—</dd></div><div><dt>Panel link</dt><dd id="link">—</dd></div>
+      </dl><button id="connection">Disconnect simulated panel</button>
+      <label for="scenario" class="scenario-label">Clock change rehearsal</label><select id="scenario"><option value="live">Current PC time</option><option value="spring">Spring · jump forward</option><option value="autumn">Autumn · turn back</option></select>
+      <small>Rehearsals start five seconds before the 2026 UK clock changes. Available in demo mode.</small></section>
+    </div>
+    <section class="traffic"><div class="section-heading"><h2>Simulated Bluetooth traffic</h2><span>Newest first · no physical Bluetooth connection</span></div><ol id="events"><li>Waiting for commands…</li></ol></section>
+    <footer>Chrony → Wi-Fi → ESP32 → Bluetooth → clock<br>Firmware and emulator use the same clock commands and dimming settings. Panel font and appearance are illustrative.</footer>
+  </main>
+</body>
+</html>

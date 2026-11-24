@@ -1,0 +1,18 @@
+{
+  "port": 8765,
+  "ntpHost": "pi-gps.home.arpa",
+  "ntpPort": 123,
+  "ntpIntervalMs": 300000,
+  "ntpTimeoutMs": 2000,
+  "timeZone": "Europe/London",
+  "clockSyncIntervalMs": 300000,
+  "minBrightness": 3,
+  "maxBrightness": 80,
+  "luxCeiling": 500,
+  "smoothingSeconds": 5,
+  "brightnessDeadband": 2,
+  "brightnessIntervalMs": 3000,
+  "sensorStaleMs": 15000,
+  "clockStyle": 0,
+  "showDate": false
+}

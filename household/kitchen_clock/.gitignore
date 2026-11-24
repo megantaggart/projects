@@ -1,0 +1,6 @@
+node_modules/
+config.local.json
+*.log
+.venv/
+__pycache__/
+.artifacts/

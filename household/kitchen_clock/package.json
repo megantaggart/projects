@@ -1,0 +1,13 @@
+{
+  "name": "kitchen-clock",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GPS/Chrony-synchronised iPixel kitchen clock and local panel emulator",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.js",
+    "start:ntp": "node src/server.js --ntp",
+    "test": "node --test test/*.test.js"
+  }
+}
