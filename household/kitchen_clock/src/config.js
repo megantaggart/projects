@@ -5,7 +5,7 @@ export const defaults = Object.freeze({
   ntpIntervalMs: 300_000, ntpTimeoutMs: 2000, timeZone: 'Europe/London',
   clockSyncIntervalMs: 300_000, minBrightness: 3, maxBrightness: 80,
   luxCeiling: 500, smoothingSeconds: 5, brightnessDeadband: 2,
-  brightnessIntervalMs: 3000, sensorStaleMs: 15_000, clockStyle: 0, showDate: false,
+  brightnessIntervalMs: 3000, sensorStaleMs: 15_000, clockStyle: 1, showDate: false,
 });
 
 export function validateConfig(input) {

@@ -1,0 +1,45 @@
+<div id="math-wall-options">
+  <div class="viz-controls"><label class="form-label" for="math-pattern">Pattern <select class="form-select" id="math-pattern"><option value="penrose">Penrose rhombs</option><option value="hilbert">Hilbert curve</option><option value="sierpinski">Sierpiński triangles</option></select></label></div>
+  <div class="wall-labels text-small"><span>1,200 × 1,200 mm</span><span>2,000 × 1,200 mm</span></div>
+  <canvas role="img" aria-label="Two separate art panels: a 1200 millimetre square at left and a 2000 by 1200 millimetre rectangle at right. Use the selector to compare mathematical patterns."></canvas>
+  <div class="text-small text-muted" aria-live="polite" id="math-wall-caption">Two separate panels · pattern study, not a print or lighting layout</div>
+</div>
+<style>
+#math-wall-options {display:grid;gap:calc(var(--font-size-base) * .75);color:var(--foreground)}
+#math-wall-options .wall-labels{display:grid;grid-template-columns:12fr 22fr;text-align:center}
+#math-wall-options canvas{display:block;width:100%;aspect-ratio:34 / 12}
+</style>
+<script>
+(()=>{
+const root=document.getElementById('math-wall-options'),canvas=root.querySelector('canvas'),select=root.querySelector('select'),ctx=canvas.getContext('2d');
+const saved=window.openai?.widgetState?.modelContent?.pattern;
+if(['penrose','hilbert','sierpinski'].includes(saved))select.value=saved;
+function draw(){
+ const width=canvas.getBoundingClientRect().width;if(!width)return;
+ const dpr=window.devicePixelRatio||1;canvas.width=Math.round(width*dpr);canvas.height=Math.round(width*12/34*dpr);
+ const style=getComputedStyle(root),ink=style.color,muted=style.getPropertyValue('--muted-foreground').trim()||ink;
+ ctx.setTransform(canvas.width/3400,0,0,canvas.height/1200,0,0);ctx.clearRect(0,0,3400,1200);ctx.strokeStyle=ink;ctx.lineWidth=8;ctx.lineJoin='round';ctx.lineCap='round';
+ function path(points,close=false){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));if(close)ctx.closePath();ctx.stroke();}
+ if(select.value==='penrose'){
+  const phi=(1+Math.sqrt(5))/2,mix=(a,b)=>a.map((v,i)=>v+(b[i]-v)/phi);
+  let ts=[];for(let i=0;i<10;i++){let b=[3200*Math.cos((2*i-1)*Math.PI/10),3200*Math.sin((2*i-1)*Math.PI/10)],c=[3200*Math.cos((2*i+1)*Math.PI/10),3200*Math.sin((2*i+1)*Math.PI/10)];if(i%2===0)[b,c]=[c,b];ts.push([0,[0,0],b,c]);}
+  for(let n=0;n<8;n++){const next=[];for(const [type,a,b,c]of ts){if(type===0){const p=mix(a,b);next.push([0,c,p,b],[1,p,c,a]);}else{const q=mix(b,a),r=mix(b,c);next.push([1,r,c,a],[1,q,r,b],[0,r,q,a]);}}ts=next;}
+  ctx.lineWidth=7;for(const[t,a,b,c]of ts){const points=[c,a,b].map(([x,y])=>[x+1200,y+600]);if(points.every(([x,y])=>x<0||x>3400||y<0||y>1200)){
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);if(Math.max(...xs)<0||Math.min(...xs)>3400||Math.max(...ys)<0||Math.min(...ys)>1200)continue;
+  }path(points);}
+ }else if(select.value==='sierpinski'){
+  function tri(a,b,c,n){if(!n){path([a,b,c],true);return;}const mid=(p,q)=>p.map((v,i)=>(v+q[i])/2),ab=mid(a,b),bc=mid(b,c),ca=mid(c,a);tri(a,ab,ca,n-1);tri(ab,b,bc,n-1);tri(ca,bc,c,n-1);}
+  for(let i=0;i<3;i++){const x=50+i*1120;tri([x,1090],[x+1080,1090],[x+540,155],4);}
+ }else{
+  function hilbert(n,x,y,xi,xj,yi,yj,out){if(n===0){out.push([x+(xi+yi)/2,y+(xj+yj)/2]);return;}hilbert(n-1,x,y,yi/2,yj/2,xi/2,xj/2,out);hilbert(n-1,x+xi/2,y+xj/2,xi/2,xj/2,yi/2,yj/2,out);hilbert(n-1,x+xi/2+yi/2,y+xj/2+yj/2,xi/2,xj/2,yi/2,yj/2,out);hilbert(n-1,x+xi/2+yi,y+xj/2+yj,-yi/2,-yj/2,-xi/2,-xj/2,out);}
+  ctx.lineWidth=13;for(let i=0;i<3;i++){const out=[];hilbert(4,50+i*1120,50,1080,0,0,1080,out);path(out);}
+ }
+ // Clear a 200 mm separation; the remaining panels are exactly 1200 and 2000 wide.
+ ctx.clearRect(1200,0,200,1200);
+ ctx.strokeStyle=muted;ctx.lineWidth=3400/width;path([[0,0],[1200,0],[1200,1200],[0,1200]],true);path([[1400,0],[3400,0],[3400,1200],[1400,1200]],true);
+}
+select.addEventListener('change',()=>{draw();window.openai?.setWidgetState({modelContent:{pattern:select.value},privateContent:null})?.catch(()=>{});});
+new ResizeObserver(draw).observe(canvas);new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['class','style']});
+window.addEventListener('openai:set_globals',e=>{const p=e.detail?.globals?.widgetState?.modelContent?.pattern;if(['penrose','hilbert','sierpinski'].includes(p)){select.value=p;draw();}});draw();
+})();
+</script>

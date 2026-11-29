@@ -1,0 +1,68 @@
+V2 - ONE-PIECE BOX WITH A STRUCTURAL BACK AND BOARD MOUNTS
+
+This replaces the original open-backed BLACK frames, which failed to print.
+It also replaces the loose 1.6 mm rear LED covers. Do not combine the old
+rear covers with this version. Original white front/sidewall inserts still fit.
+
+BLACK FILES
+penrose_wide_solid_back_v2.stl - one wide rhomb, 177.984 x 129.313 x 45 mm.
+penrose_thin_solid_back_v2.stl - one thin rhomb, 209.232 x 67.984 x 45 mm.
+penrose_wide_print_start_test_v2.stl - same wide footprint/back, only 6 mm high.
+The short test checks adhesion, back flatness and pixel fit before a full box;
+it is NOT the finished 45 mm housing. It still needs checking during printing.
+
+Print ONE box first, BLACK, at 100% scale in mm, with the broad structural
+back on the bed and the open front upwards. 0.20 mm layers, 3 walls,
+4 top/bottom layers, 15% infill, no supports. Use the normal filament profile.
+The source/export already has this orientation. On a 220 mm bed, disable or
+reduce the skirt for the long thin box. Verify the slicer shows a broad first
+layer, not just the perimeter. Inspect the first layer before leaving it.
+A broad back improves bed contact, but cannot by itself diagnose/fix a failed
+print. Plate adhesion, correct filament/profile and first-layer setup still
+need checking. Do not keep printing if material is gathering around the nozzle.
+
+FEATURES
+Integral 2.4 mm back and 2.4 mm walls; 45 mm total printed box depth.
+Central 12.15 mm pixel hole with a locally 1 mm thick mounting web.
+18 mm relief on the inside for the pixel's existing moulded flanges.
+Two 4.2 mm clearance holes in the back for board fixing screws.
+User's physical sample result: 12.0 mm fits tightly; 12.3 mm fits but is slightly
+loose. User chose the 12.15 mm midpoint for the V2 box and short test. That
+intermediate size is not yet physically tested; support the web while inserting.
+
+BOARD AND ASSEMBLY
+1. Mark the two screw positions using the box. Their centres are +/-40.046 mm
+   from centre for the wide rhomb; +/-47.077 mm for the thin rhomb.
+2. Provide a 20 mm clearance hole through the mounting board beneath the
+   central pixel mount, with clear space behind the board for the body/wires.
+   The pixel's wired body projects roughly 20 mm behind the printed back.
+   The panel needs an accessible wiring space behind the board; do not mount
+   this box directly against a solid wall with no pixel/body clearance.
+3. Insert the pixel tip-first from behind. Its existing flanges grip the thin
+   web. Support the back while fitting it; do not force an unsuitable hole.
+4. Fix the box to the board with two suitable screws, installed from inside
+   the open front. Suggested nominal shank size 3.5-4 mm, head diameter <=8 mm.
+   Select screw LENGTH for the actual board thickness; no screw length is
+   assumed here. Tighten gently against the printed 2.4 mm back.
+5. Use matt WHITE CARD for the reflector floor, as chosen by the user. Cut it
+   to fit inside, leaving the pixel flange and screw heads clear. The optional
+   printed floor below is 0.6 mm thick; thinner card leaves the front slightly
+   recessed. This layer is reflective, not structural.
+6. Fit the ORIGINAL matching white front/sidewall insert from the OPEN FRONT,
+   smooth face out and its white walls pointing into the box. The sidewalls
+   rest on the reflector floor: 2.4 mm back + 0.6 mm floor + 42 mm insert =45 mm.
+   It is a clearance fit, NOT a snap fit. For this optical test, retain it with
+   a few small dabs of removable adhesive at the hidden side edges. Let it
+   set before standing/mounting the tile. Do not rely on friction alone.
+
+WHITE FLOOR FILES
+penrose_both_white_reflector_floors_v2.stl - both floors in one print.
+penrose_wide_reflector_floor_v2.stl
+penrose_thin_reflector_floor_v2.stl
+Print white, flat, 0.20 mm layers, 100% infill, no supports. 0.6 mm =3 layers.
+These are separate from the already supplied 0.8 mm white front diffusers.
+
+The LED mount and structural box do NOT establish even light distribution.
+An internal spreader/baffle and the final front retention still need physical
+optical/fit trials. This is a screwed-down test housing, not a finished wall
+panel system. Old open-backed frames and loose rear covers are superseded.

@@ -1,0 +1,44 @@
+SUPERSEDED: use SOLID_BACK_V2.txt instead. The V2 housing has an integral back.
+Do not use these loose covers with the V2 housing.
+
+SEPARATE LED HOLDER FOR THE ORIGINAL PENROSE TEST FRAMES
+
+Keep printing the original black frames. These parts fit those frames; they
+do not replace the base, black housing or white front/reflector insert.
+
+PRINT FIRST: pixel_mount_fit_samples_1mm.stl
+Three separate 1 mm thick samples, labelled 12, 12.3 and 12.6 (hole diameters).
+Print flat, 0.20 mm layers, 100% infill, no supports, at 100% scale in mm.
+Push an UNPOWERED pixel tip-first through each hole from the label side.
+Choose the hole where the existing silicone flanges seat securely around
+the plate without forcing the body. These are nominal CAD hole sizes; actual
+printed diameters and the silicone mouldings vary.
+
+REAR COVERS: penrose_rear_pixel_holders_12p3mm.stl
+Contains one cover for each of the two original test rhombs.
+The 12.3 mm hole is PROVISIONAL until the small samples are checked.
+Print WHITE for a reflective cavity: flat side down, recessed side up,
+0.20 mm layers, 100% infill, no supports. Most of the plate is 1.6 mm thick;
+the central 18 mm diameter relief leaves a 1.0 mm pixel mounting web.
+The LED uses its own moulded flanges; no separate printed gripping jaws.
+
+ASSEMBLY
+1. Seat the existing white front/sidewall insert in its black frame.
+2. Snap the pixel tip-first into the cover from its recessed/rear side.
+   The LED points into the light box; most of the wired body stays outside.
+3. Place the cover flat face toward the cavity, just inside the black rim.
+   It sits on the ends of the white liner walls, about 0.2 mm below the rim.
+4. Align the two edge notches with the existing cable exits. Secure the
+   cover with small removable tape tabs over the rear rim for this test.
+   This is a removable cover, NOT a snap-fit cover or a wall mounting part.
+
+Leave about 25 mm clear behind the cover for the body and relaxed wires;
+actual wire bend clearance must be checked with the real pixel. The LED tip
+will be roughly 30 mm from the white front, depending on where its groove
+seats. This mount positions the LED; it is NOT an internal optical spreader.
+Full-face light uniformity is still to be tested.
+
+The source penrose_rear_pixel_holder.scad has part=0 for both covers,
+part=1 for samples, part=2 for the wide cover and part=3 for the thin cover.
+Change hole_diameter after the physical fit test if needed.
+Only CAD mesh checks have been performed; physical fit is unverified.

@@ -1,0 +1,33 @@
+V2 UPDATE: These white inserts also fit the new solid-backed V2 boxes, but
+assembly is FROM THE FRONT with a new 0.6 mm white floor underneath. Follow
+SOLID_BACK_V2.txt for V2 assembly; the original rear-loading notes below apply
+only to the superseded open-backed frames.
+
+WHITE OPTICS FOR THE EXISTING BLACK TEST FRAMES
+
+First print white_diffuser_thickness_samples.stl in white. It contains three
+30 x 30 mm patches, marked 0.6, 0.8 and 1.2 mm. Use 0.20 mm layers, 100% infill,
+no supports, and the normal profile for the white filament. Hold a lit pixel
+approximately 40 mm behind each sample. Check both brightness and the visible
+bright spot before choosing a thickness; white filaments vary considerably.
+
+penrose_white_inserts_0p8mm.stl contains two matching front diffusers with white
+reflector side walls. This is the middle thickness option, not a proven optical
+result. Print flat faces on the bed and open backs up, 0.20 mm layers, 2 walls,
+100% infill, no supports. The 0.8 mm side walls should form two 0.4 mm lines.
+
+Each insert drops into its matching black frame from the rear. Its flat front
+rests on the black frame's internal front ledge. The wire notches line up at the
+rear. There is 0.25 mm clearance per edge; actual printed fit needs checking.
+Seat gently. Temporary small tape tabs can hold the test insert in place.
+
+The insert is 42 mm deep. In the black frame it ends 1.8 mm before the rear rim,
+leaving space for a later rear reflector/LED carrier. The approximate LED-to-
+diffuser distance will depend on the measured pixel tip and final rear carrier.
+
+LED clip: not included in these optical parts. It needs actual pixel body and
+mounting-lip dimensions. A rear carrier will retain the LED, aiming it into the
+cavity toward the diffuser. Do not assume the product's '12 mm' describes every
+part of its body. We will test one pixel and, if needed, two in the wider tile.
+
+These inserts fit the first black STL; no changes to that model were made.

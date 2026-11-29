@@ -1,0 +1,26 @@
+SUPERSEDED: use SOLID_BACK_V2.txt and the *_solid_back_v2.stl files instead.
+The original open-backed frames below failed to print in the user's trial.
+
+PENROSE LIGHTING TEST - BLACK FRAMES (ORIGINAL VERSION)
+
+Print penrose_black_test.stl at 100% scale, in millimetres.
+The file contains two separate frames: one 72-degree thick rhomb and one
+36-degree thin rhomb. Both have 110 mm sides and are 45 mm deep.
+Combined print footprint: approximately 209.23 x 209.29 mm.
+
+The STL is already oriented: broad front borders on the bed, open backs up.
+Starting settings: your normal black filament profile, 0.20 mm layer height,
+3 perimeters, 15% infill, no supports, no raft, no brim initially.
+The narrow walls will be mostly perimeters. If your slicer adds a large skirt,
+reduce or disable it to keep the complete job inside the 220 mm bed.
+
+The smaller opening against the bed is the visible front. A white diffuser
+will drop in from the rear and rest on the internal 1.2 mm ledge. White insert
+files are the next step; there is no need to change filament for this print.
+Two 10 x 9 mm notches at the rear edge of each frame let pixel wires pass.
+
+These are optical and dimensional test frames. They have no final wall mounts,
+inter-tile connectors, LED clips, rear covers or structural panel fittings.
+Temporarily positioning a pixel behind an insert will let us test brightness,
+diffuser thickness and required depth before designing the full wall panels.
+The 45 mm depth and 110 mm side are test choices, not locked final dimensions.

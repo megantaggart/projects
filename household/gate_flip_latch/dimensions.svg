@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560">
+<rect width="1000" height="560" fill="#fafaf7"/>
+<g font-family="Arial,sans-serif" fill="#20323b">
+<text x="40" y="42" font-size="25">Flip-over gate cover — dimensions in mm</text>
+<text x="40" y="72" font-size="15">Prototype · open underneath and at both ends · two side screws into the fixed housing</text>
+<text x="45" y="115" font-size="19">SIDE</text>
+<g transform="translate(45,150) scale(4)">
+<path d="M0 0 H26 V-4 H150 V60 H0 Z" fill="#bbd7e1" stroke="#28576b" stroke-width=".5"/>
+<circle cx="12" cy="12" r="2.25" fill="#fafaf7" stroke="#28576b" stroke-width=".5"/>
+<g stroke="#78878b" stroke-width=".3" stroke-dasharray="1.5 1.5"><path d="M70 3 V58 M78 3 V58"/></g>
+</g>
+<g stroke="#20323b" fill="none"><path d="M45 425 H645 M45 419 V431 M645 419 V431"/><path d="M672 150 V390 M666 150 H678 M666 390 H678"/></g>
+<text x="325" y="450" font-size="18">150</text>
+<text x="680" y="278" font-size="18">60</text>
+<path d="M93 198 L125 140 H245" fill="none" stroke="#20323b"/>
+<text x="137" y="133" font-size="14">Ø4.5 pivot, centre 12 × 12</text>
+<text x="45" y="480" font-size="14">Roof cut back 26 mm at pivot end for lifting clearance.</text>
+<text x="755" y="115" font-size="19">END</text>
+<g transform="translate(760,150) scale(4)">
+<path d="M-4 -4 H37 V60 H33 V0 H0 V60 H-4 Z" fill="#bbd7e1" stroke="#28576b" stroke-width=".5"/>
+<path d="M0 25 H33 M0 23 V27 M33 23 V27" stroke="#20323b" stroke-width=".3" fill="none"/>
+</g>
+<text x="789" y="240" font-size="17">33 inside</text>
+<text x="757" y="426" font-size="15">4 mm walls / roof</text>
+<text x="757" y="453" font-size="15">41 mm outside width</text>
+<text x="40" y="531" font-size="14">STL supplied roof-down for printing. Mount both pivots on the stationary half; dry-fit before drilling.</text>
+</g></svg>

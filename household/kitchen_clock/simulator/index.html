@@ -16,14 +16,14 @@
     </section>
     <p id="notice" class="notice" role="status">Loading controller state…</p>
     <div class="workbench">
-      <section class="controls"><h2>Room light</h2><div class="lux-value"><span id="lux-value">100</span><small>lux</small></div>
+      <section class="controls"><h2>Ambient dimming demo</h2><small>These controls affect only the emulator. The ESP clock uses fixed 50% brightness and needs no light sensor.</small><div class="lux-value"><span id="lux-value">100</span><small>lux</small></div>
         <label for="lux">Simulated ambient light</label><input id="lux" type="range" min="0" max="1000" value="100">
         <div class="range-labels"><span>Dark kitchen</span><span>Daylight</span></div>
         <div class="presets"><button data-lux="0">Night</button><button data-lux="40">Evening</button><button data-lux="500">Daylight</button></div>
         <label class="check"><input id="sensor-fault" type="checkbox"> Simulate light sensor failure</label>
-        <div class="brightness"><div><span>Panel brightness</span><strong id="brightness">—</strong></div><meter id="brightness-meter" min="0" max="100" value="0">0</meter><small id="dimming-status">Smoothing room light changes</small></div>
+        <div class="brightness"><div><span>Emulated panel brightness</span><strong id="brightness">—</strong></div><meter id="brightness-meter" min="0" max="100" value="0">0</meter><small id="dimming-status">Smoothing room light changes</small></div>
       </section>
-      <section class="status"><h2>Controller</h2><dl>
+      <section class="status"><h2>Simulated controller</h2><dl>
         <div><dt>Time source</dt><dd id="source">—</dd></div><div><dt>Source health</dt><dd id="health">—</dd></div>
         <div><dt>UK local time</dt><dd id="local">—</dd></div><div><dt>NTP sample age</dt><dd id="sample-age">—</dd></div>
         <div><dt>Panel time set</dt><dd id="clock-age">—</dd></div><div><dt>Panel link</dt><dd id="link">—</dd></div>
@@ -31,8 +31,8 @@
       <label for="scenario" class="scenario-label">Clock change rehearsal</label><select id="scenario"><option value="live">Current PC time</option><option value="spring">Spring · jump forward</option><option value="autumn">Autumn · turn back</option></select>
       <small>Rehearsals start five seconds before the 2026 UK clock changes. Available in demo mode.</small></section>
     </div>
-    <section class="traffic"><div class="section-heading"><h2>Simulated Bluetooth traffic</h2><span>Newest first · no physical Bluetooth connection</span></div><ol id="events"><li>Waiting for commands…</li></ol></section>
-    <footer>Chrony → Wi-Fi → ESP32 → Bluetooth → clock<br>Firmware and emulator use the same clock commands and dimming settings. Panel font and appearance are illustrative.</footer>
+    <section class="traffic"><div class="section-heading"><h2>Legacy native-clock traffic demo</h2><span>Newest first · no physical Bluetooth connection</span></div><ol id="events"><li>Waiting for commands…</li></ol></section>
+    <footer>Chrony → Wi-Fi → ESP32 → Bluetooth → clock<br>The ESP sends large white HH:MM with a small weekday and month/day, refreshed each minute at fixed 50% brightness. This emulator keeps the earlier seconds, native-clock packet and ambient-dimming demo. Its simulated clock runs while disconnected; the physical PNG display holds its last image until BLE reconnects. Panel font and appearance are illustrative.</footer>
   </main>
 </body>
 </html>

@@ -13,6 +13,6 @@
   "brightnessDeadband": 2,
   "brightnessIntervalMs": 3000,
   "sensorStaleMs": 15000,
-  "clockStyle": 0,
+  "clockStyle": 1,
   "showDate": false
 }
