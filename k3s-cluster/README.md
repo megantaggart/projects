@@ -74,6 +74,8 @@ manifests, environment variables, Kubernetes Secrets and container logs.
 See [architecture and failure behaviour](ARCHITECTURE.md) and
 [the staged rollout](ROLLOUT.md). The daily OS patch policy and its limits are in
 [daily maintenance](UPDATES.md).
+Retained applications, placement and failover limits are tracked in the
+[service migration plan](SERVICES.md).
 
 The agent/GPU host has passed a headless reboot after OS, NVIDIA and Docker
 updates. Its desktop and Firefox have been retired, with GPU compute and host services retained. Its
