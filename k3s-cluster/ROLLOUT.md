@@ -6,8 +6,8 @@
 - [x] Agree that both Pis are voting servers with ordinary application placement blocked.
 - [x] Authorise fresh images with no preservation of old card contents.
 - [x] Establish that the card reader will be on the Windows workstation.
-- [ ] Insert one SD card and identify the physical target by reader, capacity and device identity.
-- [ ] Select the official Raspberry Pi OS Lite 64-bit image and record its release and checksum.
+- [x] Insert the first SD card and identify the physical target by reader, capacity and device identity.
+- [x] Select the official Raspberry Pi OS Lite 64-bit image and record its release and checksum.
 - [ ] Write and verify that card using Raspberry Pi Imager.
 - [ ] Configure the correct hostname, SSH access and local account without committing credentials.
 - [ ] Boot on wired Ethernet, confirm model/storage/network/SSH and update NAS inventory.
@@ -19,6 +19,9 @@ target immediately before every write. An attached USB disk is not evidence that
 it is an SD card reader.
 
 Official image source: [Raspberry Pi OS](https://www.raspberrypi.com/software/operating-systems/).
+The selected release and both compressed/extracted checksums are recorded in
+[image-selection.json](image-selection.json). The image has been downloaded to NAS
+and both hashes verified. The first card write has not started.
 
 ## 2 Prepare shared infrastructure
 
@@ -68,6 +71,8 @@ not open the Pis to ordinary cluster application placement.
 
 ## Current next action
 
-Identify the first SD card in the Windows reader, then write and verify a fresh
-Raspberry Pi OS Lite 64-bit image. No cards have been erased and no K3s services
-have been installed as part of these notes.
+Open Raspberry Pi Imager with the privileges needed to write the identified SD
+card, configure the first image for lab-pi-a, then write and verify it. The current
+terminal context is not an administrator and automatic Imager launch failed;
+manual app launch is pending. Recheck the physical target immediately before
+writing. No cards have been erased and no K3s services have been installed.

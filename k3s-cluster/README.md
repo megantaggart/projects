@@ -32,8 +32,9 @@ neither Pi has been reimaged.
 
 Both Pis will use a fresh **Raspberry Pi OS Lite 64-bit** installation. The user
 has authorised discarding the existing card contents. Imaging will use a card
-reader on the Windows workstation, one card at a time. The first step is to
-identify the inserted SD card and write the fresh image; see [the rollout](ROLLOUT.md).
+reader on the Windows workstation, one card at a time. The first card is identified
+and the OS image is staged on NAS with both hashes verified. Next, open Imager,
+configure lab-pi-a and write/verify the card; see [the rollout](ROLLOUT.md).
 
 The two Pis each have 2 GB RAM and currently boot from microSD. K3s lists 2 GB
 as its server minimum before additional applications. Kodi sharing that memory

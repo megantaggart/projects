@@ -1,0 +1,15 @@
+{
+  "name": "Raspberry Pi OS Lite (64-bit)",
+  "distribution": "Debian 13 Trixie",
+  "architecture": "arm64",
+  "release_date": "2026-12-01",
+  "catalogue_url": "https://downloads.raspberrypi.com/os_list_imagingutility_v4.json",
+  "download_url": "https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2026-12-01/2026-12-01-raspios-trixie-arm64-lite.img.xz",
+  "compressed_bytes": 546985344,
+  "compressed_sha256": "5823c1617a3a7e352574ff671e3da521156014f044269fb08bd2d0cc4d4b64d5",
+  "extracted_bytes": 3103784960,
+  "extracted_sha256": "d6b60412ea08917399b816985bfb560874025875c2a3644775c4f28fdbf2e3c9",
+  "preparation_status": "download_and_extracted_image_hashes_verified",
+  "device_write_status": "not_started",
+  "storage": "NAS infrastructure imaging directory"
+}
