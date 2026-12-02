@@ -117,6 +117,40 @@ print(json.dumps({key: record.get(key) for key in ['status', 'ordinary_user', 'c
 raise SystemExit(0 if record['status'] == 'automatic_collector_listening' else 1)
 """
 
+# This wrapper is deliberately unprivileged. It always consumes the password
+# line before running sudo, since sudo may skip reading stdin under NOPASSWD.
+SUDO_INPUT = r'''
+import json, subprocess, sys
+
+def run_privileged(program, payload, password, run=subprocess.run):
+    if not password or b'\n' in password or b'\r' in password:
+        raise ValueError('A single nonempty sudo password line is required')
+    probe = run(['sudo', '-n', 'true'], capture_output=True, timeout=10)
+    if probe.returncode:
+        authenticated = run(['sudo', '-S', '-p', '', '-v'],
+                            input=password + b'\n', capture_output=True, timeout=20)
+        if authenticated.returncode:
+            return subprocess.CompletedProcess([], authenticated.returncode,
+                       json.dumps({'status':'sudo_authentication_failed'}).encode()+b'\n', b'')
+    # The JSON is the only input to the privileged program. A policy that does
+    # not permit reusing the authentication fails here before program startup.
+    return run(['sudo', '-n', 'python3', '-c', program], input=payload,
+               capture_output=True, timeout=240)
+
+if __name__ == '__main__':
+    try:
+        password = sys.stdin.buffer.readline().rstrip(b'\r\n')
+        payload = sys.stdin.buffer.read()
+        result = run_privileged(sys.argv[1], payload, password)
+        sys.stdout.buffer.write(result.stdout or b'')
+        if not result.stdout and result.returncode:
+            print(json.dumps({'status':'privileged_collector_install_failed'}))
+        raise SystemExit(result.returncode)
+    except (ValueError, subprocess.TimeoutExpired):
+        print(json.dumps({'status':'sudo_transport_failed'}))
+        raise SystemExit(1)
+'''
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
@@ -138,7 +172,7 @@ if __name__ == '__main__':
         if not password:
             parser.error('Remote sudo password was not supplied on stdin')
         payload = password.encode() + b'\n' + payload
-        sudo = 'sudo -k -S -p "" python3 -c '
+        sudo = 'python3 -c ' + shlex.quote(SUDO_INPUT) + ' '
     result = subprocess.run(
         ['wsl', '-d', 'Ubuntu-24.04', '--', 'ssh', '-T', '-o', 'BatchMode=yes',
          'megan@'+args.host, sudo + shlex.quote(REMOTE)],

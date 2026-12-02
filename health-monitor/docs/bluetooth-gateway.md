@@ -37,7 +37,10 @@ Stop the previous reader for that window; after success disable it before enabli
 the replacement, so a reboot cannot resurrect two active readers. Explicit
 rollback restores the former reader. `deploy_withings_collector.py` accepts
 `--sudo-password-stdin` for fresh hosts; it does not grant blanket passwordless
-sudo. The shared collector-status path is intentional and requires exactly one
+sudo. Its unprivileged wrapper consumes the password before probing sudo and
+authenticates separately if required, so the installation receives only its JSON
+payload even when sudo is cached or passwordless. The shared collector-status
+path is intentional and requires exactly one
 active reader. The dashboard continues to read that shared availability status.
 
 Verify controlled mount loss and automatic restoration on the new host, NAS
