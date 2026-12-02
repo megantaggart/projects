@@ -1,0 +1,211 @@
+# Bangle.js 2 secure arrival installation
+
+Prepared 2026-12-02. No watch was paired, installed, reset or flashed by this work.
+The tool is runnable on the NAS radio agent after the physical gates below; real
+firmware/Settings compatibility remains an arrival check. It is separate from
+the read-only collector described in [bangle2.md](bangle2.md).
+
+## What is installed
+
+`tools/install_bangle.py` installs exactly one prepared file:
+`devices/bangle2/healthmon.boot.js` as watch Storage file `healthmon.boot.js`.
+No firmware, settings, bootloader, other apps or health history are overwritten.
+The installer does not execute the new code, restart the watch, set its clock,
+delete bonds or use an erase operation. Default invocation only prepares a NAS
+plan; `--pair` and `--install` are separate explicit operations.
+
+The original target, if present, is copied byte-for-byte to a new NAS installation
+directory and flushed before any watch file is written. The requested source is
+also preserved there. A unique non-boot staging file is uploaded in bounded
+blocks; the host reads back and compares every byte, rechecks that the target
+has not changed, writes the one target, then reads it back and compares it again.
+The receipt includes source/prior SHA-256 hashes. Flash promotion is **not an
+atomic transaction across power loss**. A failed write/readback stops with the
+prior preserved; there is no automatic overwrite/rollback/retry of a damaged
+target. The non-boot staging file is left for review rather than erased.
+
+This follows documented [Storage read/write APIs](https://www.espruino.com/Reference#l_Storage_write),
+including offset/size writes. The [official boot builder](https://github.com/espruino/BangleApps/blob/master/apps/boot/bootupdate.js)
+includes `*.boot.js` files on normal watch loading. This tool does not rebuild
+that generated boot file or call `load`, `eval`, `save`, `reset` or `eraseAll`.
+
+## 1. Prepare NAS state without touching a watch
+
+Use the prepared workstation wrapper to stage this code and the boot app on the
+NAS radio host. Its private interpreter has Bleak and dbus-fast. The wrapper sends
+code only and returns fixed status; it never downloads watch content. Do not run
+an App Loader/IDE on a personal
+computer, use browser Backup/Export, or copy watch files into local downloads.
+
+```powershell
+python tools/check_bangle.py --prepare-profile
+python tools/install_bangle_remote.py --plan
+```
+
+Both commands above run from this code project on the workstation. The default
+remote installer action is also plan-only. It creates/checks NAS
+`Health/health-monitor/devices/bangle2/install-security.json` and writes
+`install-plan.json`. It performs no Bluetooth discovery, connection or upload.
+If Bluetooth's current NAS-backed key-storage receipt is invalid, stop here.
+No local pairing directory or fallback is created.
+
+The existing NAS `devices/bangle2/profile.json` holds the selected watch address,
+stable controller address and physically confirmed model/firmware. Find candidate
+identities with the prepared collector discovery command and review that NAS
+inventory while physically identifying the watch. Do not guess from the device
+name alone. Identifiers and passkeys belong only in these NAS files, never in
+process arguments, shell history, chat or project files.
+
+## 2. Physical watch security, before programming
+
+Current official [Settings documentation](https://github.com/espruino/BangleApps/blob/master/apps/setting/README.md)
+and [Settings source](https://github.com/espruino/BangleApps/blob/master/apps/setting/settings.js)
+provide this sequence:
+
+1. On the watch, enter the launcher, open **Settings**, then **Bluetooth**.
+2. Set **BLE** on and **Programmable** on for this controlled installation window.
+   Do not enable HID. Review **Privacy**: this initial profile expects the
+   physically identified address; if privacy/random-address resolution is
+   already enabled, stop and reconcile that identity on NAS rather than guessing
+   or silently turning security/privacy features off.
+3. Open **Passkey**, then set **Digit 1** through **Digit 6** to a private six-digit
+   value. The current Settings implementation initially fills an absent passkey
+   with a public default; replace it before leaving this menu. Record the actual
+   chosen value only in NAS `install-security.json` as a six-character string,
+   retaining any leading zero. Do not choose **Disable**.
+4. Back out of Settings normally so its saved security configuration is applied.
+   Do not use a firmware update, factory reset, recovery-menu pairing deletion,
+   reset-settings operation or blanket app removal to establish this connection.
+5. Physically record the firmware/model shown by the installed watch information
+   app. If this cannot be verified, keep the firmware confirmation pending and
+   stop before installation; do not send a plaintext helper to obtain it.
+
+Review factory-installed logging apps before wearing/collecting. Existing Health
+Tracking and other apps can independently store health data on the watch; the
+new logger's live-only default does not disable them. Resolve that storage choice
+on the watch before setting `factory_logging_reviewed` true. Do not delete their
+existing history or use their browser download feature as part of this procedure.
+
+In NAS `install-security.json`, set `physical_passkey_configured`,
+`programmable_enabled_confirmed` and `factory_logging_reviewed` true only after
+these checks. Leave `installer_changes_allowed` false until the source/plan has
+been reviewed. This document contains no actual passkey or device identity.
+
+The [official security reference](https://www.espruino.com/BLE%20Security) distinguishes
+passkey/MITM pairing from requiring encrypted UART access. The Settings boot code
+applies passkey, display and MITM flags; that alone is not proof that every UART
+connection is encrypted. The installer therefore never treats a successful
+connection, a device name or `Paired=true` as sufficient security evidence.
+
+## 3. Explicit NAS-backed authenticated pairing
+
+Disconnect phone/browser/watch clients and keep the watch near the selected
+radio. In the NAS watch profile, confirm its physical model and select the exact
+stable controller and watch identities. Then, on the agent:
+
+```powershell
+python tools/install_bangle_remote.py --pair
+```
+
+This bounded operation discovers only the profiled target, rechecks controller
+identity and registers its own **KeyboardOnly** application agent. It supplies
+the physically configured passkey from NAS only to that exact watch path. It
+rejects Just Works/numeric-confirmation/legacy PIN requests and never requests
+global default-agent status. BlueZ's documented
+[Agent](https://github.com/bluez/bluez/blob/master/doc/org.bluez.Agent.rst),
+[AgentManager](https://github.com/bluez/bluez/blob/master/doc/org.bluez.AgentManager.rst)
+and [Device.Pair](https://github.com/bluez/bluez/blob/master/doc/org.bluez.Device.rst)
+APIs provide this application-specific pairing route.
+
+Success requires a controller-scoped LongTermKey with `Authenticated=1` in the
+NAS-backed BlueZ storage. A bare `Paired=true` result is not accepted. The temporary
+agent is removed and its connection disconnected after the attempt. Nothing is
+copied from another radio. If an unauthenticated old pairing already exists, the
+tool stops; it does not forget either side or downgrade to make pairing succeed.
+Review that selected bond separately. If the actual firmware requests an
+unsupported association model, stop and retain the NAS failure record.
+
+The passkey is not printed or put in process arguments. After successful pairing,
+it can be removed from the NAS security profile when no further pairing attempt
+is needed; preserve the actual authenticated bond. Do not turn the watch passkey
+off as a cleanup step.
+
+## 4. Explicit one-file upload and exact verification
+
+Review the code hash/size in the NAS install plan and keep the watch charged.
+Confirm the installed official Bootloader's normal loading path before setting
+`official_bootloader_reviewed` true in the NAS security profile. A custom or
+unidentified bootloader is a stop condition. Set `installer_changes_allowed`
+true only for this reviewed operation. Confirm `confirmed_firmware` in the watch
+profile, then run from the workstation:
+
+```powershell
+python tools/install_bangle_remote.py --install
+```
+
+The wrapper selects the prepared code snapshot. The underlying agent installer
+also accepts a generic NAS `--source` path to the reviewed `healthmon.boot.js`;
+it cannot select another destination filename. The command
+line contains no address, serial number or passkey. Limits are 16 KiB new code,
+32 KiB prior code, 128-byte Storage blocks, 20-byte awaited UART writes and a
+180-second operation deadline plus bounded cleanup. Insufficient flash, an
+unexpected response, a changed target, NAS failure or a byte mismatch stops the
+operation. Notification bytes and clocks are flushed to NAS before decoding.
+
+Before reading even the prior app, the installer asks only for model, firmware
+and active [NRF security status](https://www.espruino.com/Reference#l_NRF_getSecurityStatus).
+It requires `connected`, `encrypted`, `mitm_protected` and `bonded`, plus exact
+firmware/model agreement. Every later Storage request repeats the watch-side
+security guard. If the authenticated bond does not produce an authenticated,
+encrypted live UART connection on this firmware, stop; this implementation does
+not send speculative security/bootstrap commands to repair it.
+
+Replies use the documented [per-line echo suppression/Nordic UART interface](https://www.espruino.com/Interfacing).
+The terminal returns fixed status only. Prior bytes, source bytes, raw replies,
+controller/device identities and receipts stay in NAS
+`devices/bangle2/installations/<generic-run-id>/`. The normal success status is
+`installed_verified_not_started`; an identical existing target yields
+`already_installed_verified` without another watch write.
+
+Keep the watch unchanged if installation fails. The NAS prior file and receipt
+are the recovery evidence; do not rerun arbitrary erase or reset recipes. A
+target-specific restore is a separately reviewed write using those exact prior
+bytes. No general restore/erase command is provided by this bounded installer.
+
+## 5. User-controlled activation and collector verification
+
+After the exact installed bytes have been confirmed, open **Settings** on the
+watch, back out to its main Settings menu and choose that menu's **Back** item.
+The [official Settings handler](https://github.com/espruino/BangleApps/blob/master/apps/setting/settings.js)
+calls the normal no-argument `load()`, rather than a fast clock transition. This
+restarts the interpreter's saved program without a firmware reset. This physical
+action is separate from the installer, which sends no load/reset command.
+
+For the [official Bootloader](https://github.com/espruino/BangleApps/blob/master/apps/boot/metadata.json),
+`.boot0` checks a hash covering installed `.js` filenames/locations plus
+settings/firmware checks. A newly written `healthmon.boot.js` changes that hash;
+the [boot builder](https://github.com/espruino/BangleApps/blob/master/apps/boot/bootupdate.js)
+rebuilds `.boot0` from files matching `\.boot\.js$`. It does **not** require an app
+`.info` file for boot-script discovery. The watch's own boot builder writes its
+generated cache during this normal load; the installer does not overwrite that
+cache or other app files. A fast clock change alone may bypass this path and is
+not the activation instruction. If the installed bootloader does not implement
+this mechanism, or the physical action does not expose the new logger, stop and
+review that firmware/bootloader on NAS; do not assume successful installation
+means activation succeeded or force evaluation as a workaround.
+
+Record the actual logger/firmware confirmation on NAS, then use the read-only
+collector's discovery/capture checks from [bangle2.md](bangle2.md). Verify an
+authenticated request-matched `info` reply, `live_only` mode, no newly created
+health files from this logger, and the actual UTC clock evidence. A short check
+can identify the app without observing a ten-minute health event. Installation
+does not approve database import, enable a background service, validate the HRM
+or authorise watch buffering. Keep Programmable available only as required by the
+current UART collector; turning it off can disable this console protocol and
+requires a separately designed collector route.
+
+Synthetic verification only:
+
+```sh
+python3 -m unittest discover -s tests -p test_bangle_install.py -v
+```

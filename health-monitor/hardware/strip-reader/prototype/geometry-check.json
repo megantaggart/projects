@@ -1,0 +1,90 @@
+[
+  {
+    "file": "base.stl",
+    "triangles": 1420,
+    "closed_edges": true,
+    "positive_volume": true,
+    "bounds_mm": [
+      148.8,
+      84.8,
+      7.0
+    ]
+  },
+  {
+    "file": "camera-plate-original-b0292.stl",
+    "triangles": 1968,
+    "closed_edges": true,
+    "positive_volume": true,
+    "bounds_mm": [
+      58.0,
+      58.0,
+      3.0
+    ]
+  },
+  {
+    "file": "drawer.stl",
+    "triangles": 780,
+    "closed_edges": true,
+    "positive_volume": true,
+    "bounds_mm": [
+      132.0,
+      79.0,
+      2.9
+    ]
+  },
+  {
+    "file": "fit-coupon.stl",
+    "triangles": 44,
+    "closed_edges": true,
+    "positive_volume": true,
+    "bounds_mm": [
+      40.0,
+      20.0,
+      5.0
+    ]
+  },
+  {
+    "file": "height-spacer-20mm.stl",
+    "triangles": 1456,
+    "closed_edges": true,
+    "positive_volume": true,
+    "bounds_mm": [
+      144.8,
+      80.8,
+      20.0
+    ]
+  },
+  {
+    "file": "hood.stl",
+    "triangles": 2496,
+    "closed_edges": true,
+    "positive_volume": true,
+    "bounds_mm": [
+      144.8,
+      80.8,
+      130.0
+    ]
+  },
+  {
+    "file": "light-brackets.stl",
+    "triangles": 1632,
+    "closed_edges": true,
+    "positive_volume": true,
+    "bounds_mm": [
+      68.0,
+      12.0,
+      11.29
+    ]
+  },
+  {
+    "file": "roof.stl",
+    "triangles": 2000,
+    "closed_edges": true,
+    "positive_volume": true,
+    "bounds_mm": [
+      144.8,
+      80.8,
+      3.0
+    ]
+  }
+]

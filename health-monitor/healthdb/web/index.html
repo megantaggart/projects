@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health Monitor</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body>
+<section id="login-panel" aria-label="Sign in"><div class="login-card"><div class="eyebrow">YOUR PRIVATE WORKSPACE</div><h1>Health Monitor</h1><p>Sign in to view your health dashboard.</p><form id="login-form"><label>Username<input id="login-user" autocomplete="username" required></label><label>Password<input id="login-password" type="password" autocomplete="current-password" required></label><button type="submit">Sign in</button><p id="login-error" role="alert"></p></form><small>Home network · Stored on your NAS</small></div></section>
+<aside class="sidebar"><a href="#summary" class="brand"><span class="brand-icon">+</span> Health Monitor</a><nav aria-label="Health dashboard"><div class="nav-label">DASHBOARD</div><button id="nav-summary" class="active">Summary</button><button id="nav-alerts">Alerts <span id="alert-count"></span></button><div class="nav-label">MEASUREMENTS</div><div id="measure-tree"></div></nav><div class="sidebar-bottom"><strong>Stored on your NAS</strong><p id="updated"></p></div></aside>
+<main>
+<header><div><div class="eyebrow" id="section-label">YOUR HEALTH</div><h1 id="page-title">At a glance.</h1><p class="intro" id="page-description">Your latest measurements. Choose a measure to explore its history.</p></div><div class="header-actions"><div class="connection" id="connection">Connecting</div><button id="refresh" class="secondary">Refresh</button><button id="logout" class="secondary">Sign out</button></div></header>
+<div id="error" role="alert" hidden></div>
+<div id="capture-status" class="capture-status" role="status" hidden></div>
+<section id="summary-view"><div class="section-heading"><h2>Latest measurements</h2><span class="muted">Last recorded value</span></div><div id="summary-cards" class="summary-cards"></div><section class="panel"><div class="panel-heading"><h2>Outside recorded ranges</h2><button id="all-alerts" class="detail-button">View alerts</button></div><div id="summary-alerts"></div></section></section>
+<section id="alerts-view" hidden><section class="panel"><div id="alerts-list"></div></section></section>
+<section id="measurements-view" hidden>
+<section class="panel explorer"><div class="panel-heading"><div><div class="eyebrow" id="measure-category">MEASUREMENT</div><h2 id="chart-title"></h2></div><div class="selected-reading"><strong id="selected-value"></strong><small id="selected-date"></small></div></div>
+<div class="filters measure-filters"><label>Measurement<select id="metric"></select></label><label>Period<select id="period"><option value="all">All time</option><option value="12m">Last 12 months</option><option value="3m">Last 3 months</option><option value="year">This year</option><option value="month">This month</option></select></label><label>View<select id="comparison"><option value="timeline">Timeline</option><option value="years">Compare years</option><option value="months">Compare months</option></select></label></div>
+<div class="date-filters"><label>From<input id="from" type="date"></label><label>To<input id="to" type="date"></label><button id="clear-dates" class="secondary">All time</button><label class="range-toggle"><input id="show-bounds" type="checkbox" checked> Show recorded range</label></div>
+<div id="chart" class="chart" role="img" aria-label="Measurement history"></div><div id="chart-legend" class="chart-legend"></div><div class="chart-footer"><span id="chart-note"></span><span id="chart-count"></span></div></section>
+<section class="panel records-panel"><div class="panel-heading"><h2>History</h2><label class="search-label"><span class="sr-only">Search readings</span><input id="search" placeholder="Search readings" type="search"></label></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Result</th><th>Recorded range</th><th><span class="sr-only">Details</span></th></tr></thead><tbody id="records"></tbody></table></div><div class="pagination"><span id="table-count"></span><div><button id="previous" class="secondary">Previous</button><button id="next" class="secondary">Next</button></div></div></section>
+</section>
+<footer id="snapshot-date"></footer>
+</main>
+<dialog id="details"><div class="modal-header"><h2>Reading details</h2><button id="close-details" class="secondary">Close</button></div><div id="detail-body"></div></dialog>
+</body></html>

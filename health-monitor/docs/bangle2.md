@@ -1,0 +1,183 @@
+# Bangle.js 2 preparation
+
+Status: code prepared with synthetic checks; no watch has been connected,
+installed, paired, flashed or tested by this work.
+
+## Capture path
+
+`devices/bangle2/healthmon.boot.js` is an additive boot app intended to send
+firmware health-summary events over Nordic UART to the NAS collector. Its
+default mode is **live only**: it creates no new on-watch health data files.
+Disconnected periods produce gaps. The session/sequence counters and reported
+missed-event count make that limitation visible; reconnecting cannot recover
+events that were never buffered.
+
+The app requests the HRM under its own app ID for 60 seconds every ten minutes,
+skipping requests while charging. These are initial engineering settings, with
+battery life and measurement coverage still to establish on the actual watch.
+The firmware supplies ten-minute health events. The logger keeps their complete
+payload plus device epoch, sequence, firmware, battery and charging context.
+These are original **summary messages**, not raw PPG waveforms or continuous
+heart-rate samples. Movement remains a firmware counter; do not sum it or treat
+it as steps, distance or energy.
+
+No stream is sent unless the connection reports encryption and MITM protection.
+The app does not change Bluetooth security or create a passkey. Arrival setup
+must establish a suitable bonded connection separately, with host pairing state
+confined to NAS by the existing Bluetooth storage setup. Watch compatibility
+with that policy remains to verify.
+
+## Host integration
+
+The parser and transport helpers perform no network, filesystem or radio operations:
+
+- `healthdb.bangle_transport.command()` constructs only `info`, `list` and
+  `read` calls; `write_chunks()` gives conservative 20-byte UART writes.
+- `FrameDecoder` accepts fragmented notifications. Persist each notification to
+  NAS **before** parsing it. Keep original bytes, receive times, connection
+  events and failures there. Do not echo payloads or identifiers to the console.
+- `parse_bangle(raw, collection_id=..., clock_evidence=...)` returns the existing
+  `import_parsed` structure, including automatic-device/current provenance.
+- A device-specific stream name belongs in NAS configuration. Session IDs are
+  temporary RAM-generated event identities, not a device identity. Repeated
+  downloads deduplicate by session/sequence/field; changed content with the same
+  identity requires review.
+
+`healthdb.bangle_capture` and `tools/check_bangle.py` provide the bounded host
+check. The wrapper transfers code only to the prepared radio host,
+`shackubu.home.arpa`, and returns a fixed status summary. All private profiles,
+identifiers, notification bytes, receive clocks and review results remain on NAS.
+Default invocation performs an idle preflight without discovery or connection.
+The explicit discovery/capture modes select the NAS-profiled stable controller
+identity, recheck its current adapter mapping, require its existing authenticated
+NAS bond and never pair, install code or change controller settings.
+
+Capture subscribes to Nordic UART and validates a request-matched `info` reply
+against the physically confirmed firmware/logger and authenticated link. It
+uses awaited 20-byte command writes. A bounded queue flushes every notification
+and its host receive clock to NAS before decoding. Overflow, storage failure,
+unexpected replies and partial exports remain visible failures. One reconnect
+is allowed by default, with fresh controller/bond checks. Each connection is
+bounded to the configured capture duration; discovery and connection have their
+own timeouts. No Ctrl-C, reset, clock writes or erase commands are sent.
+
+```powershell
+python tools/check_bangle.py
+python tools/check_bangle.py --prepare-profile
+# After the physical model, installed code, security and NAS profile are checked:
+python tools/check_bangle.py --discover --scan-seconds 15
+python tools/check_bangle.py --capture --capture-seconds 120 --reconnects 1
+# After successful identification, allow a complete ten-minute summary period:
+python tools/check_bangle.py --capture --capture-seconds 720 --reconnects 1
+```
+
+These commands are prepared, not run against a watch by this work. The check
+never writes observations to the database. It writes an import-eligibility gate
+and parsed review only on NAS; unverified clock, failed firmware/security checks
+or parsing issues prevent eligibility. A short check may return
+`idle_identified`: firmware health events arrive only every ten minutes, so
+identifying the logger does not promise a reading inside a 30-second window.
+Capture accepts up to 1200 seconds per connection. The twelve-minute arrival
+check spans a complete nominal summary period; its SSH/worker deadline includes
+the selected duration and permitted reconnect rather than stopping at two minutes.
+Database import/backup integration and an unattended long-running service remain
+separate steps after physical verification. Browser data exports and local
+download folders are not part of this path.
+
+The separate [secure installation procedure](bangle2-install.md) covers physical
+watch Settings, NAS-backed authenticated pairing and byte-verified installation.
+From the workstation, `python tools/install_bangle_remote.py` prepares its plan
+without radio access. Actual `--pair` and `--install` remain explicit arrival
+operations; the capture checker never installs code or pairs on its own.
+
+`Pulse` is the best BPM from a ten-minute firmware period, with original
+confidence and activity flags retained. It is not a period average. Zero BPM is
+kept as source evidence and a visible issue, rather than inserted as a zero pulse.
+Zero steps remain valid zero steps. Low-confidence positive BPM is preserved and
+flagged rather than discarded. No clinical thresholds or diagnoses are applied.
+
+## Clock and interval verification
+
+The parser defaults to an unknown measurement time. The original watch epoch is
+always retained. To enable UTC timestamps, supply a NAS-preserved clock check
+keyed by session ID, with `verified: true`, a nonempty `evidence_id`,
+`checked_at_utc`, `watch_epoch_ms`, explicit inclusive `first_seq`/`last_seq`
+coverage and `max_skew_ms` (at most 60000). Compare the host UTC clock with an
+`info` reply, accounting for request round-trip uncertainty. A check after capture
+does not by itself prove the watch clock was correct throughout earlier data;
+choose sequence coverage only when supported by setup/continuity evidence.
+
+The parser never sets a clock or applies a calculated offset. An app reload or
+clock discontinuity requires fresh evidence. Source times remain distinct from
+host receive/import times. Verified timestamps identify summary-event receipt
+on the watch; the exact sample instant and precise interval boundaries remain
+unknown. Preserve those flags when displaying trends.
+
+Choose evidence before an event's first database import. Re-importing an existing
+stable event with different time/evidence intentionally causes the store's
+conflict check; a later time repair needs an explicit audited correction, not a
+silent parser setting change.
+
+## Optional offline backlog
+
+Temporary watch buffering is a separate storage choice, **disabled by default**.
+Only after that choice is confirmed may a generic watch config enable
+`backlog: true` in `hmon.config.json`. The prepared limit defaults to 256 KiB
+across this app's logs, reserving free flash; storage exhaustion stops buffering
+and is reported by `info`. Live streaming continues. Files are never overwritten
+or automatically erased. No deletion API is provided.
+
+`list` returns a snapshot length. Read that prefix in chunks of up to 256 bytes;
+`ExportAssembler` rejects gaps/conflicting retries and ignores growth beyond
+that captured length. Preserve partial transfers on NAS as incomplete evidence.
+An active file's snapshot can end inside a line; the parser flags this and a later
+complete source can supply it. Confirm receipt, parsing and backup before any
+separately reviewed watch-file removal.
+
+The checker sends export requests only with `--capture --export-backlog` and
+`temporary_backlog_allowed: true` in the NAS profile. Export replies are matched
+to their request IDs and exact filename/offset; completed source bytes are
+flushed before review parsing. A deadline leaves a visible partial transfer on
+NAS and never acknowledges deletion.
+
+The standard **Health Tracking** app independently writes its own on-watch
+history. That is not the same as this default live-only mode. Audit installed
+apps before enabling collection; do not assume factory apps or another logging
+widget meet the NAS-only preference. This app supplies its own HRM duty cycle and
+does not require Health Tracking. An external-HRM override app would also change
+the provenance; source remains flagged unverified until checked.
+
+## Arrival checks
+
+1. Identify the actual model, firmware, installed apps and security capabilities;
+   preserve that inventory only on NAS. Review factory logging before collection.
+2. Verify NAS-mounted Bluetooth pairing storage and exclusive collector access.
+   Prepare an install plan for this exact code; installation is a separate action.
+3. Establish secure UART operation, verify the UTC clock and record a session
+   clock check. Confirm default capture produces no new watch health files.
+4. During a short worn session, confirm health events, HRM duty cycling, confidence,
+   battery/charging context and original byte retention on NAS. Compare rest and
+   ordinary movement without treating the watch as a reference instrument.
+5. Test disconnect/reconnect, host restart, app/clock change, out-of-range periods,
+   missing NAS, duplicate capture/import and backup recovery. Confirm visible gaps
+   and failures, with no local fallback. Measure daytime battery use before
+   changing sampling settings. Decide separately whether offline buffering is
+   acceptable before enabling or relying on it.
+
+## Official references
+
+- [Bangle.js 2 reference](https://www.espruino.com/ReferenceBANGLEJS2): health/HRM
+  events, confidence, app-specific HRM power, StorageFile and time APIs.
+- [Health Tracking source and settings](https://github.com/espruino/BangleApps/tree/master/apps/health):
+  automatic ten-minute records, sampling settings and independent device storage.
+- [Espruino PC interfacing](https://www.espruino.com/Interfacing): Nordic UART
+  characteristics, per-line echo suppression and chunked commands.
+- [Bluetooth security](https://www.espruino.com/BLE%20Security): encryption,
+  authenticated pairing and UART access policy.
+- [Bleak scanner API](https://bleak.readthedocs.io/en/latest/api/scanner.html)
+  and [client API](https://bleak.readthedocs.io/en/latest/api/client.html): BlueZ
+  adapter options, explicit no-pair connection and notification/write APIs.
+
+The implementation uses public APIs and has mock-based checks only. Firmware
+behaviour, actual BLE access, watch app lifecycle, radio range, battery cost and
+sensor output remain physical-device checks.

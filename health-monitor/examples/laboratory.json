@@ -1,0 +1,36 @@
+{
+  "provenance": {
+    "acquisition_method": "pasted_report",
+    "source_system": "synthetic_laboratory",
+    "collection_id": "synthetic-report-batch",
+    "capture_era": "historical",
+    "review_state": "unreviewed"
+  },
+  "metadata": {
+    "synthetic": true,
+    "purpose": "Format demonstration only; not a personal laboratory result."
+  },
+  "observations": [
+    {
+      "record_id": "synthetic-report-1/example-analyte",
+      "source_kind": "laboratory",
+      "metric": "Example analyte copied exactly from a report",
+      "value": "<0.5",
+      "unit": "example-unit",
+      "value_type": "numeric",
+      "measured_at": "2026-01-01",
+      "specimen_at": "2026-01-01T09:30:00+00:00",
+      "report_issued_at": "2026-01-02T12:00:00+00:00",
+      "specimen_type": "Example specimen",
+      "measurement_method": "Example assay",
+      "value_origin": "direct",
+      "report_id": "SYNTHETIC-REPORT-1",
+      "reference_interval": {
+        "source_text": "Example reference text, retained verbatim"
+      },
+      "device": {},
+      "context": {"medication_dose_timing": "unknown"},
+      "flags": ["synthetic_example"]
+    }
+  ]
+}

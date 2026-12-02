@@ -1,0 +1,26 @@
+services:
+  dashboard:
+    build: .
+    image: health-monitor-dashboard:local
+    container_name: health-monitor-dashboard
+    restart: unless-stopped
+    ports:
+      - "10.10.10.133:8074:8080"
+    volumes:
+      - type: bind
+        source: /mnt/nas/Health
+        target: /mnt/nas/Health
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      HEALTHDB_NAS_ROOT: /mnt/nas/Health
+      HEALTHDB_ALLOWED_HOSTS: agent.home.arpa,agent,10.10.10.133,127.0.0.1,localhost
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 64
+    logging:
+      driver: none

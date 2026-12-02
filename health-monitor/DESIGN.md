@@ -1,0 +1,122 @@
+# Data model and import decisions
+
+## Source evidence comes first
+
+Retain original reports/exports verbatim on NAS and keep their content hash,
+original filename, import time and parser version. Archive each differing source
+collection separately. Never overwrite one version with another or infer that a
+newer file is automatically more complete.
+
+Parsed observations retain exact analyte/metric labels, original values/units,
+categories and comparison operators. Numerical bounds are stored separately from
+exact numbers. A negative/trace/positive result is not an arithmetic scale. Missing
+readings are absent, never zero.
+
+Keep laboratory, home device, manually recorded history and camera estimates
+distinguishable. Preserve method/device and whether a result is directly measured,
+estimated, calculated or unknown. Do not relabel historical device haemoglobin or
+haematocrit estimates as laboratory measurements.
+
+Retain laboratory reference text/limits, report ID, specimen type, specimen date,
+measurement date and report-issued date when provided. Each time retains its own
+known precision and offset. Canonical metric names and unit conversions will be
+separate versioned mappings; they never replace the original source fields.
+
+## Reconciliation
+
+The initial SQLite tables separate raw sources, named source locations, import
+runs, observations, evidence links and visible parsing issues. Source collection
+origin belongs in import metadata and is distinct from logical measurement stream.
+
+Provenance uses independent fields so an old lab report pasted today can remain
+both a laboratory result and historical data:
+
+| Field | Meaning | Examples |
+| --- | --- | --- |
+| `source_kind` | Where the measurement originated | laboratory, home_measurement, urine_strip_camera |
+| `acquisition_method` | How this project received it | historical_import, pasted_report, automatic_device, manual_entry |
+| `source_system` | Original producing system | legacy_healthDBrd, named laboratory portal, health_monitor |
+| `collection_id` | Preserved collection providing this copy | one archive snapshot, one report batch |
+| `capture_era` | Historical evidence or collection through the current system | historical, current, unspecified |
+| `review_state` | Transcription/reconciliation status | unreviewed, needs_review, source_checked |
+
+Every observation retains measurement time independently of import time. Capture
+era is never inferred from when a file was imported. Parsing issues force a batch
+to `needs_review`; a clean parse remains `unreviewed`, without implying clinical
+validation. The `observation_provenance` view exposes these fields with evidence
+links. One observation may have evidence in more than one collection. Count
+distinct observation IDs when reporting unique readings from that view.
+
+Identical file hashes deduplicate raw storage. Within one logical source stream,
+stable row identity preserves overlapping imports and legitimate repeated rows.
+Different values, units, dates or comments remain separate until reviewed. Matching
+timestamps alone do not establish duplicate measurements.
+
+Future reconciliation records will link confirmed duplicates and superseded
+observations with explicit reasons. Original evidence will remain intact. Queries
+will exclude only reviewed duplicates/superseded records, not guessed matches.
+
+Malformed rows remain visible and source-preserved. No generic reference range,
+historic invented score or unverified unit conversion is imported as a fact.
+
+## Storage boundary
+
+Only code, generic documentation and synthetic fixtures belong here. All originals,
+parsed records, SQLite files, journals, backups, review reports and personal
+handover notes belong on the NAS. The storage guard checks the network filesystem
+and path confinement and refuses local fallback. SQLite runs entirely in memory;
+commits are written as complete snapshots to a new NAS file, flushed, and atomically
+renamed into place. SQLite never opens a live database or journal on the network
+share. A NAS writer lease permits only one writer. Readers load the latest committed
+snapshot into memory. Backups copy and verify a committed snapshot on the NAS.
+A stale lease after a crashed writer requires review before removal.
+
+Parser corrections are explicit and auditable. A narrowly scoped Withings clock
+validation repair can replace an unknown parsed timestamp only when its original
+wire epoch is verified against a prior clock anchor and the actual advertisement
+time. Every other observation field must match exactly. `observation_corrections`
+retains the full before/after state, source foreign key and versioned reason;
+original source bytes, wire values, epochs and evidence links remain unchanged.
+
+## Shared dashboard measures
+
+The additive display registry leaves the core observation schema and every raw
+row intact. `dashboard_measures` defines stable, device-independent measure IDs,
+standard display units and navigation categories. `measurement_mappings` links
+each source measure type to its shared measure ID and a `unit_conversions` rule.
+`dashboard_observations` exposes the raw observation ID and these links as a view.
+A replacement device adds a mapping rather than changing the measurement's
+meaning or duplicating its dashboard history. The additive tables retain core
+schema-version-2 compatibility for collectors already running.
+
+Conversion rules name an approved implementation and store exact rational scale
+and offset parameters with a version. The display projection applies them to
+values and reference bounds; original numbers, units, qualifiers, timestamps and
+provenance remain unchanged. Mass and amount concentrations require separate
+substance-specific rules and are not joined by a generic unit factor. Unknown
+formulas are never evaluated. Bounded and categorical results remain distinct
+from exact numbers, and values from different devices are not averaged together.
+
+`dashboard_limits` retains configured chart ranges with their origin and source
+reference. Compatible, unambiguous ranges can be carried over from the archived
+dashboard configuration. Conflicting ranges remain disabled. A reading's own
+laboratory interval takes precedence over a previous chart default. The UI shows
+latest results, trends, range markers and date comparisons; source records and
+review metadata remain available in the database rather than in its navigation.
+
+`derived_measure_rules` defines approved, versioned calculations using shared
+measure IDs; `derived_rule_sources` links preserved parameter sources by foreign
+key. The BMI rule uses recorded weight and an unambiguous height from preserved
+static metadata. Its results are calculated in the read-only projection and
+retain the input observation ID. They never become additional raw observations.
+Conflicting undated heights disable the rule rather than choosing one silently.
+
+## Next increments
+
+1. Inventory archived historical source collections and reconcile overlaps.
+2. Inspect a supplied laboratory report, preserve it verbatim and validate the
+   extraction before adding observations.
+3. Integrate one device end to end with automatic capture, quality/context and
+   verified backup, then add other devices incrementally.
+4. Add deterministic summaries with window boundaries, coverage, sample count
+   and calculation version. Build a local dashboard after the data path works.

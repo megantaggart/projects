@@ -1,0 +1,27 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+.env
+*.log
+
+# Defence in depth. Actual records must never be written into this project.
+/local/
+/Data/
+/data/
+/records/
+/inputs/
+/backups/
+/reports/
+*.sqlite*
+*.db
+*.csv
+*.tsv
+*.jsonl
+*.json
+!examples/laboratory.json
+!hardware/strip-reader/prototype/geometry-check.json
+*token*
+*secret*
+*credentials*

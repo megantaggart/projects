@@ -1,0 +1,6 @@
+*
+!healthdb
+!healthdb/*.py
+!healthdb/web
+!healthdb/web/*
+!Dockerfile
