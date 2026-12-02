@@ -28,7 +28,10 @@ Provide stable LAN endpoints for cluster management and shared applications.
 They must remain reachable when the machine currently serving them fails. Choose
 the endpoint implementation and addresses after reviewing existing DHCP, DNS,
 routes and ports. Confirm pod and service subnets do not overlap existing LAN,
-VPN or container networks. Use wired Ethernet for voting servers.
+VPN or container networks. The agreed network layout is wired Ethernet for
+k3s-cp-01 and k3s-cp-02, with Wi-Fi for the Bluetooth voter k3s-cp-03. Loss of its
+Wi-Fi leaves the two wired servers with quorum and no further voter-failure
+margin. Test reconnect and latency with this actual layout.
 
 Set application CPU and memory requests from measured use. Reserve enough spare
 capacity for the services expected to survive a host failure. The smaller hosts

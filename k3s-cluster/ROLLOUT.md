@@ -31,6 +31,7 @@ build checks and live inventories are separate from the staged image's hashes.
 - [x] Retire its migrated Kodi/Bluetooth services and remove reviewed desktop/media/printing packages and orphaned dependencies.
 - [x] Enable headless boot, disable its unused standalone container runtime and block automatic sleep; preserve network, DNS, time and monitoring services.
 - [ ] Check the Dells' BIOS model, CPU, RAM, detected disks and diagnostics.
+- [x] Inventory the first Dell and prepare k3s-worker-01; verify headless reboot, DNS, SSH, time sync and memory cgroups. Full disk diagnostics remain separate.
 - [ ] Review SSD/NVMe storage for the Pi voters and measure disk health/latency.
 - [ ] Reserve stable node addresses and plan resilient API and application endpoints.
 - [ ] Review existing routes, DNS, ports, firewall rules and resource reservations.
@@ -93,7 +94,8 @@ not open the Pis to ordinary cluster application placement.
 
 Bluetooth collector restart recovery has passed. The mini PC is prepared in
 place as k3s-cp-01 and has passed a headless reboot with no failed units. No K3s
-installation has started. Next verify all voters' wired connectivity, cgroup
+installation has started. Next verify the two wired voters and Wi-Fi Bluetooth
+voter's connectivity, cgroup
 memory support, stable addressing and local datastore storage before the
 three-server installation. Keep sustained radio coverage, CEC and real NAS outage
 acceptance visible as outstanding checks. Both Pis retain their full voting-server

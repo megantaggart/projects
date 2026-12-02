@@ -11,7 +11,8 @@ lost, then migrate existing services in small, tested steps.
 | k3s-cp-02 | Full voting K3s server; ordinary application scheduling blocked | Kodi installed on the host |
 | k3s-cp-03 | Full voting K3s server; ordinary application scheduling blocked | Bluetooth health capture installed on the host |
 | k3s-gpu-01 | Application worker, including GPU workloads | Existing GPU workstation services remain until individually migrated |
-| k3s-worker-01 and k3s-worker-02 | Additional workers after hardware and disk checks | Dell PCs; none assigned yet |
+| k3s-worker-01 | Application worker; host prepared, K3s not installed | First Dell, OptiPlex 9020 |
+| k3s-worker-02 | Additional worker after hardware and disk checks | Second Dell, pending |
 | Home Assistant mini PC | Deferred until its installation is identified | Existing Home Assistant |
 
 The three initial voters are **k3s-cp-01 and both Pi 5s**. The Pis are not planned
@@ -32,7 +33,9 @@ while adding worker machines. See [K3s embedded etcd HA](https://docs.k3s.io/dat
 ## Current position
 
 As of 2 December 2026, the existing PCs and both Pi 5s have been inventoried.
-The Dells still need boot and hardware checks. Both Pis have now been freshly
+The first Dell is inventoried and prepared as k3s-worker-01, with headless boot,
+SSH and its new DNS name verified after reboot. The second Dell still needs boot
+and hardware checks. Both Pis have now been freshly
 imaged by the user and booted under their new names. SSH access to k3s-cp-02 has
 been verified remotely and its existing WSL public key installed. The user has
 also confirmed SSH and package updates on both Pis. No K3s cluster is installed.
