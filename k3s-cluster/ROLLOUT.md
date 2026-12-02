@@ -37,6 +37,10 @@ build checks and live inventories are separate from the staged image's hashes.
 - [ ] Reserve stable node addresses and plan resilient API and application endpoints.
 - [ ] Review existing routes, DNS, ports, firewall rules and resource reservations.
 - [ ] Verify cgroup memory support, swap handling, time synchronisation and networking on every host.
+  Both Pi kernels support memory cgroups but inherit a disabling boot argument.
+  Their original/proposed command lines are preserved on NAS; the minimal
+  `cgroup_enable=memory` override is staged on both. Reboots and effective
+  controller verification are still pending. Kodi was playing during staging.
 - [ ] Select and pin a supported K3s version shared by all nodes.
 - [ ] Prepare private join credentials and backup destinations outside this repository.
 
@@ -63,6 +67,8 @@ This is a three-voter topology. Extra application capacity joins as workers.
 - [x] Prepare k3s-cp-03's scoped NAS/BlueZ storage, isolated scale profile and reader prerequisites.
 - [x] Pair k3s-cp-03 with the existing application key and verify a normal capture, backlog import and deduplication.
 - [ ] Verify sustained Bluetooth coverage at the final gateway location.
+  The first normal weigh-in after the move passed over Wi-Fi and was imported
+  successfully; longer idle/range testing remains separate.
 - [ ] Test idle time, reboot, reconnect and NAS interruption for the Bluetooth reader.
 - [ ] Retire the corresponding k3s-cp-01 duties only after each replacement passes.
 
