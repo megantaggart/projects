@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+*.log
+*.img
+*.img.xz
+*.iso
+*.pem
+*.key
+*.kubeconfig
+kubeconfig
+secrets/
+credentials/
+private/
+local/

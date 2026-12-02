@@ -1,0 +1,86 @@
+# Architecture and failure behaviour
+
+## Control plane and applications
+
+ShackUbu, lab-pi-a and lab-pi-b form the initial three-member control plane and
+embedded etcd datastore. All three retain API and controller components so that
+losing ShackUbu does not leave a datastore with no working control plane.
+
+The Pis participate in voting and cluster management. They hold complete etcd
+replicas rather than lightweight witness records. Block ordinary application
+pods on both Pis with an explicit `NoSchedule` taint and application placement
+rules. System pods required by the selected setup must be reviewed separately.
+Keep Kodi and Bluetooth capture as local supervised host services.
+
+Start with ordinary K3s servers. The `--disable-agent` alternative is currently
+experimental and affects node discovery, upgrade controllers and API egress;
+it is not the initial installation plan. See
+[K3s advanced options](https://docs.k3s.io/advanced#running-agentless-servers-experimental).
+
+Agent provides general and GPU application capacity. ShackUbu can also host
+applications after its local Kodi and Bluetooth duties move. Add the Dells as
+workers after checking their installed CPU, RAM, disks, Ethernet and stability.
+Keep intermittently powered machines out of the voter set.
+
+## Service addresses and capacity
+
+Provide stable LAN endpoints for cluster management and shared applications.
+They must remain reachable when the machine currently serving them fails. Choose
+the endpoint implementation and addresses after reviewing existing DHCP, DNS,
+routes and ports. Confirm pod and service subnets do not overlap existing LAN,
+VPN or container networks. Use wired Ethernet for voting servers.
+
+Set application CPU and memory requests from measured use. Reserve enough spare
+capacity for the services expected to survive a host failure. The smaller hosts
+cannot absorb every workload that fits on the GPU machine. Jobs that require the
+only GPU can remain pending if that host is unavailable.
+
+Build portable application images for AMD64 and ARM64 where needed, or constrain
+each application to compatible nodes. Hardware-dependent workloads also need
+matching device access and placement.
+
+## Data and safe ownership
+
+Cluster-management state belongs on local disks with NAS snapshots and the K3s
+server token backed up together. Test restoration before relying on the cluster.
+[K3s backup requirements](https://docs.k3s.io/datastore/backup-restore).
+
+Health data stays on NAS. Eligible application nodes must have the required
+guarded NAS paths; missing NAS access must not create a local data fallback.
+The current health dashboard reads committed snapshots and is the first health
+component to migrate, with replicas on separate application hosts.
+
+Database writers require safe ownership and recovery rules. A node isolated from
+cluster management can keep its old process running while another host starts a
+replacement. One replica and a volume access-mode label are insufficient to
+establish exclusive ownership. Preserve the health writer lease and design
+fencing and stale-owner recovery before enabling automatic writer takeover.
+[Kubernetes partition behaviour](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/).
+
+The NAS, network switch, DNS and shared power remain failure dependencies. Keep
+essential infrastructure independently reachable while building the cluster.
+
+## Local hardware
+
+Kodi uses the television's HDMI/audio path. Test playback, hardware decoding,
+audio, CEC and reboot recovery on lab-pi-a before retiring the ShackUbu player.
+Run that test while the Pi is participating in cluster management, including
+resource use and cluster-response checks.
+
+Bluetooth collection uses a particular radio, its range and controller-specific
+pairing. Keep BlueZ keys and health capture files on the dedicated NAS storage
+with no local fallback. Test final bathroom placement, idle wake-up, reconnect,
+backlog and host restart before moving the automatic collector from ShackUbu.
+Moving a container alone does not provide a replacement radio or pairing.
+
+## Acceptance
+
+Test each voting server's loss individually. Check continued quorum, API access,
+stable service addresses and restart or rescheduling of the test application.
+Kubernetes recovery is not instantaneous; default not-ready/unreachable
+tolerations commonly retain pods for five minutes after detection. Choose and
+test recovery targets per service before tuning those defaults.
+
+Also test controlled NAS interruption, host reboot, return of a failed node,
+backup restoration and prevention of duplicate writers. Keep results and full
+operational evidence on NAS.
