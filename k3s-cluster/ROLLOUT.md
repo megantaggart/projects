@@ -55,8 +55,9 @@ This is a three-voter topology. Extra application capacity joins as workers.
 - [x] Install Pi-compatible Kodi on k3s-cp-02 (21.3+rpt3 installed; report on NAS).
 - [x] Migrate portable Kodi settings and configure local startup; three library databases pass integrity checks.
 - [ ] Verify HDMI, audio, CEC, real playback, memory headroom and control-plane stability together.
-- [x] Prepare k3s-cp-03's scoped NAS/BlueZ storage, isolated scale profile and reader prerequisites; activation remains gated pending pairing.
-- [ ] Verify pairing, exact readings, full backlog, deduplication and final-location Bluetooth coverage.
+- [x] Prepare k3s-cp-03's scoped NAS/BlueZ storage, isolated scale profile and reader prerequisites.
+- [x] Pair k3s-cp-03 with the existing application key and verify a normal capture, backlog import and deduplication.
+- [ ] Verify sustained Bluetooth coverage at the final gateway location.
 - [ ] Test idle time, reboot, reconnect and NAS interruption for the Bluetooth reader.
 - [ ] Retire the corresponding k3s-cp-01 duties only after each replacement passes.
 
@@ -66,9 +67,12 @@ restores BlueZ automatically. These checks did not power off the NAS server.
 IPv4 wired preference (metric 100 versus Wi-Fi 600) is configured; physical
 Ethernet failover and the Kodi Pi's Wi-Fi IPv6 default still need a live check.
 
-The configured Kodi Pi was shut down cleanly for its TV move. HDMI/audio/CEC and
-actual playback remain pending. See [Kodi setup](KODI.md). The old player and scale
-collector remain available until their individual replacements pass acceptance.
+The user confirmed Kodi's picture and sustained media playback after seating the
+HDMI plug fully and reconnecting its NAS session over Ethernet. CEC and combined
+control-plane load remain separate checks. See [Kodi setup](KODI.md).
+The new Bluetooth collector is enabled; the old collector is disabled and stopped
+after a successful normal capture and database integrity check. Its configuration
+is retained for explicit rollback. Private acceptance evidence remains on NAS.
 
 Kodi and Bluetooth capture run locally alongside the Pi control plane. They do
 not open the Pis to ordinary cluster application placement.
@@ -84,8 +88,6 @@ not open the Pis to ordinary cluster application placement.
 
 ## Current next action
 
-Boot k3s-cp-02 at the TV and verify Kodi's picture, sound, remote and media access.
-Then coordinate the physical scale setup window for k3s-cp-03 using the
-[gateway procedure](../health-monitor/docs/bluetooth-gateway.md), followed by a
-normal capture before retiring the old reader. K3s remains a later step; both Pis
-retain their full voting-server role.
+Verify Bluetooth collector restart recovery, then prepare the three-server K3s
+installation. Keep sustained radio coverage, CEC and real NAS outage acceptance
+visible as outstanding checks. Both Pis retain their full voting-server role.
