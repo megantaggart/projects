@@ -52,12 +52,23 @@ This is a three-voter topology. Extra application capacity joins as workers.
 
 ## 4 Move the local Pi duties
 
-- [ ] Install Kodi from the Pi-compatible repository on k3s-cp-02 and configure local startup.
+- [x] Install Pi-compatible Kodi on k3s-cp-02 (21.3+rpt3 installed; report on NAS).
+- [x] Migrate portable Kodi settings and configure local startup; three library databases pass integrity checks.
 - [ ] Verify HDMI, audio, CEC, real playback, memory headroom and control-plane stability together.
-- [ ] Prepare k3s-cp-03's folder-only NAS-backed BlueZ storage and supervised health reader.
+- [x] Prepare k3s-cp-03's scoped NAS/BlueZ storage, isolated scale profile and reader prerequisites; activation remains gated pending pairing.
 - [ ] Verify pairing, exact readings, full backlog, deduplication and final-location Bluetooth coverage.
 - [ ] Test idle time, reboot, reconnect and NAS interruption for the Bluetooth reader.
 - [ ] Retire the corresponding k3s-cp-01 duties only after each replacement passes.
+
+Both Pi-local mount-loss/recovery checks pass. Kodi's media share is read-only;
+the Bluetooth gateway rejects missing NAS storage without a local fallback and
+restores BlueZ automatically. These checks did not power off the NAS server.
+IPv4 wired preference (metric 100 versus Wi-Fi 600) is configured; physical
+Ethernet failover and the Kodi Pi's Wi-Fi IPv6 default still need a live check.
+
+The configured Kodi Pi was shut down cleanly for its TV move. HDMI/audio/CEC and
+actual playback remain pending. See [Kodi setup](KODI.md). The old player and scale
+collector remain available until their individual replacements pass acceptance.
 
 Kodi and Bluetooth capture run locally alongside the Pi control plane. They do
 not open the Pis to ordinary cluster application placement.
@@ -73,8 +84,8 @@ not open the Pis to ordinary cluster application placement.
 
 ## Current next action
 
-Finish Kodi installation and configuration on k3s-cp-02, matching the existing
-player's portable settings while adjusting Pi-specific hardware choices. In
-parallel, prepare k3s-cp-03's NAS-backed Bluetooth gateway for the Withings scales.
-Keep the old player and scale reader available until their replacements pass
-acceptance. K3s remains a later step; both Pis retain their full voting-server role.
+Boot k3s-cp-02 at the TV and verify Kodi's picture, sound, remote and media access.
+Then coordinate the physical scale setup window for k3s-cp-03 using the
+[gateway procedure](../health-monitor/docs/bluetooth-gateway.md), followed by a
+normal capture before retiring the old reader. K3s remains a later step; both Pis
+retain their full voting-server role.
