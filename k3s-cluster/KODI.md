@@ -99,6 +99,31 @@ real media playback, hardware decoding and memory headroom. Test network/NAS los
 and restoration during playback separately. A mount recovery test does not prove
 that a failed stream automatically resumes at the same playback position.
 
+## Blank-display diagnosis
+
+Raspberry Pi OS Lite needs no desktop for native Kodi's DRM/GBM fullscreen mode.
+First inspect the KMS driver, connector status, mode list, EDID bytes and bounded
+display-related kernel messages. If the kernel reports both connectors
+disconnected with no EDID or modes, the display-wait launcher intentionally has
+not started Kodi; remote discovery will therefore also be unavailable.
+
+A forced-mode diagnostic is a separate, reversible boot change. Preserve the
+exact original single-line command line and its hash on NAS before changing one
+connector's `video=` argument. Preserve all unrelated boot arguments, read back
+the change and coordinate the reboot. Record the restoration procedure alongside
+the original. Do not introduce a fake EDID or install a desktop to mask detection.
+
+The current k3s-cp-02 test uses `video=HDMI-A-1:1920x1080@60D`; HDMI-A-1
+maps to the board's HDMI0 port. It allowed Kodi 21.3 and the authenticated API to
+start after one reboot. Physical picture, audio and CEC acceptance remain pending.
+
+While a forced `D` mode is active, a connector can report connected and Kodi/API
+can run even with zero EDID bytes. This proves the forced software output path,
+not physical hotplug recovery or a visible picture. The ordinary display-wait
+check also sees that forced state. Keep picture, sound and CEC acceptance
+separate, and record whether the forced diagnostic remains active or is rolled
+back. See the [official KMS HDMI troubleshooting note](https://pip.raspberrypi.com/categories/685-app-notes-guides-whitepapers/documents/RP-004341-WP/Troubleshooting-KMS-HDMI-output.pdf).
+
 ## Primary references
 
 - [Raspberry Pi engineer's Trixie/DRM guidance](https://forums.raspberrypi.com/viewtopic.php?t=394799)

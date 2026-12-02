@@ -7,6 +7,10 @@
   provide worker capacity. Do not quietly change the Pis to workers.
 - The user authorises fresh Pi images and discarding old SD-card contents.
   No old-content backup is required. Verify the physical target before writing.
+- During this setup the user authorises changes needed on both Pis to make them
+  work, including boot/display/service fixes and necessary reboots. Do not ask
+  again for routine work already within that scope; preserve recoverable SSH and
+  back up changed boot settings on NAS. Health storage restrictions still apply.
 - Keep real health data, captures, keys, credentials, detailed live inventories
   and private operational evidence on NAS. No local fallback or cloud transfer.
 - Keep tokens, passwords, real kubeconfigs and private keys out of this repo.
