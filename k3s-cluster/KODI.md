@@ -141,6 +141,24 @@ check also sees that forced state. Keep picture, sound and CEC acceptance
 separate, and record whether the forced diagnostic remains active or is rolled
 back. See the [official KMS HDMI troubleshooting note](https://pip.raspberrypi.com/categories/685-app-notes-guides-whitepapers/documents/RP-004341-WP/Troubleshooting-KMS-HDMI-output.pdf).
 
+## Maintenance reboots
+
+`kodi-maintenance-reboot.timer` checks around 04:00 Europe/London and retries every
+15 minutes. The root-only guard acts only for a standard pending reboot marker or
+an explicit root request. It checks synchronized time, an empty active-player
+list twice, and two distinct healthy peer etcd voters before requesting reboot.
+API/configuration uncertainty defers the action. Four AM does not override playback.
+
+The deployed check-only test deferred for actual playback and independently
+verified both peers. No reboot was requested by that test. `reboot-notifier`
+provides the standard package-update request marker. Credentials stay in protected
+host configuration, never this repository. The generic runtime state is
+`/run/kodi-tv/reboot-state.json`.
+
+The guard is not a multi-node maintenance coordinator. Other hosts do not have
+automatic reboot permission through this timer. Use controlled rolling maintenance
+for K3s upgrades and keep checking quorum and DNS replicas after changes.
+
 ## Primary references
 
 - [Raspberry Pi engineer's Trixie/DRM guidance](https://forums.raspberrypi.com/viewtopic.php?t=394799)

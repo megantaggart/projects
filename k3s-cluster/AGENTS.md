@@ -14,6 +14,9 @@
   work, including boot/display/service fixes and necessary reboots. Do not ask
   again for routine work already within that scope; preserve recoverable SSH and
   back up changed boot settings on NAS. Health storage restrictions still apply.
+- Routine Kodi maintenance reboots are authorised when idle, with a check around
+  04:00 Europe/London and retries. Require a pending reboot, synchronized time and
+  two distinct healthy peer voters; never force playback interruption at 04:00.
 - Keep real health data, captures, keys, credentials, detailed live inventories
   and private operational evidence on NAS. No local fallback or cloud transfer.
 - Keep tokens, passwords, real kubeconfigs and private keys out of this repo.

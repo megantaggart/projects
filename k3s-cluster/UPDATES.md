@@ -19,7 +19,9 @@ The explicit schedule uses Europe/London time, with up to five minutes of jitter
 
 Timers are persistent, so a missed run is caught up after boot. Catch-up runs can
 overlap across hosts: a staggered schedule is not a cluster-wide maintenance lock.
-Automatic reboots are disabled. Critical service exclusions in needrestart reduce
+APT-triggered automatic reboots are disabled. Kodi has a separate pending-request,
+idle-player and peer-quorum guard around 04:00 with retries; see [Kodi](KODI.md).
+Other hosts require controlled rolling maintenance. Critical service exclusions in needrestart reduce
 uncoordinated restarts, but package post-install scripts may independently restart
 services. Test rolling maintenance against the actual cluster before relying on
 quorum availability during patching.

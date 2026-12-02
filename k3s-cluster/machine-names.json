@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "both_pis_cp01_and_first_dell_prepared; k3s_not_installed; gpu_and_second_dell_pending",
+  "status": "five_nodes_running_k3s_v1.37.2+k3s1; second_dell_pending",
   "machines": [
     {"name": "k3s-cp-01", "hardware_role": "repurposed_mini_pc", "cluster_role": "server", "voter": true, "ordinary_applications": true},
     {"name": "k3s-cp-02", "hardware_role": "pi5_kodi", "cluster_role": "server", "voter": true, "ordinary_applications": false, "local_service": "Kodi"},

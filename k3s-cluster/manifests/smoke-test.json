@@ -1,0 +1,41 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "homelab-test"}},
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {"name": "spread-test", "namespace": "homelab-test"},
+      "spec": {
+        "replicas": 3,
+        "selector": {"matchLabels": {"app": "spread-test"}},
+        "template": {
+          "metadata": {"labels": {"app": "spread-test"}},
+          "spec": {
+            "automountServiceAccountToken": false,
+            "nodeSelector": {"homelab.local/workloads": "enabled"},
+            "securityContext": {"runAsNonRoot": true, "runAsUser": 65534, "runAsGroup": 65534, "fsGroup": 65534, "seccompProfile": {"type": "RuntimeDefault"}},
+            "topologySpreadConstraints": [{"maxSkew": 1, "topologyKey": "kubernetes.io/hostname", "whenUnsatisfiable": "ScheduleAnyway", "labelSelector": {"matchLabels": {"app": "spread-test"}}}],
+            "tolerations": [
+              {"key": "node.kubernetes.io/not-ready", "operator": "Exists", "effect": "NoExecute", "tolerationSeconds": 15},
+              {"key": "node.kubernetes.io/unreachable", "operator": "Exists", "effect": "NoExecute", "tolerationSeconds": 15}
+            ],
+            "containers": [{
+              "name": "http",
+              "image": "docker.io/library/busybox:1.36.1",
+              "command": ["sh", "-c", "printf '%s\n' \"$HOSTNAME\" > /www/index.html; exec httpd -f -p 8080 -h /www"],
+              "ports": [{"name": "http", "containerPort": 8080}],
+              "resources": {"requests": {"cpu": "20m", "memory": "16Mi"}, "limits": {"cpu": "100m", "memory": "32Mi"}},
+              "securityContext": {"allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "capabilities": {"drop": ["ALL"]}},
+              "readinessProbe": {"httpGet": {"path": "/", "port": "http"}, "periodSeconds": 2},
+              "volumeMounts": [{"name": "www", "mountPath": "/www"}]
+            }],
+            "volumes": [{"name": "www", "emptyDir": {}}]
+          }
+        }
+      }
+    },
+    {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "spread-test", "namespace": "homelab-test"}, "spec": {"selector": {"app": "spread-test"}, "ports": [{"name": "http", "port": 8080, "targetPort": "http"}]}}
+  ]
+}

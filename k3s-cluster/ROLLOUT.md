@@ -10,9 +10,9 @@
 - [x] Select the official Raspberry Pi OS Lite 64-bit image and record its release and checksum.
 - [x] User manually wrote the first card using Raspberry Pi Imager and reported completion.
 - [x] Configure the first hostname/account/SSH; verify login and install the existing WSL public key.
-- [ ] Boot on wired Ethernet, confirm model/storage/network/SSH and update NAS inventory.
+- [x] Verify runtime model/storage/network/SSH: Kodi Pi uses wired Ethernet; Bluetooth Pi uses Wi-Fi by user choice. Inventories are on NAS.
 - [x] User manually imaged and booted the second Pi and confirmed SSH and package updates.
-- [ ] Verify the second Pi's identity independently and record both fresh runtime inventories.
+- [x] Verify the second Pi's identity independently and record both fresh runtime inventories.
 
 Use the fresh hostnames `k3s-cp-02` and `k3s-cp-03`. Use the approved card contents
 policy; do not add a backup or preservation requirement. Check the physical disk
@@ -35,27 +35,30 @@ build checks and live inventories are separate from the staged image's hashes.
 - [x] Inventory the first Dell and prepare k3s-worker-01; verify headless reboot, DNS, SSH, time sync and memory cgroups. Full disk diagnostics remain separate.
 - [ ] Review SSD/NVMe storage for the Pi voters and measure disk health/latency.
 - [ ] Reserve stable node addresses and plan resilient API and application endpoints.
-- [ ] Review existing routes, DNS, ports, firewall rules and resource reservations.
-- [ ] Verify cgroup memory support, swap handling, time synchronisation and networking on every host.
+- [x] Review existing routes, DNS, ports, firewall rules and initial resource headroom; pod/service subnets do not overlap existing networks.
+- [x] Verify cgroup memory support, swap handling, time synchronisation and networking on every host.
   Both Pi kernels support memory cgroups but inherit a disabling boot argument.
   Their original/proposed command lines are preserved on NAS; the minimal
-  `cgroup_enable=memory` override is staged on both. Reboots and effective
-  controller verification are still pending. Kodi was playing during staging.
-- [ ] Select and pin a supported K3s version shared by all nodes.
-- [ ] Prepare private join credentials and backup destinations outside this repository.
+  `cgroup_enable=memory` override is active after verified reboots. Both Pis use
+  RAM-only zram with no SD backing. GPS-preferred time and internet fallback are configured.
+- [x] Pin stable K3s v1.37.2+k3s1 on all five nodes.
+- [x] Prepare private join credentials and backup destinations outside this repository.
 
 Apply OS-specific boot or networking changes only when the inspected setup needs
 them. Do not replace functioning settings with older instructions blindly.
 
 ## 3 Establish the three voters and first worker
 
-- [ ] Initialise embedded etcd on k3s-cp-01 and join both Pis as full K3s servers.
-- [ ] Apply matching cluster settings and block ordinary application pods on both Pis.
-- [ ] Migrate the GPU workstation as k3s-gpu-01 and verify the chosen GPU integration separately.
-- [ ] Verify all three voters, API access, cluster DNS and node-to-node networking.
-- [ ] Deploy a small synthetic test application across eligible application hosts.
-- [ ] Back up cluster snapshots plus the server token to NAS and test restoration.
-- [ ] Test loss and return of each voter, including continued API access and application behaviour.
+- [x] Initialise embedded etcd on k3s-cp-01 and join both Pis as full K3s servers.
+- [x] Apply matching cluster settings and block ordinary application pods on both Pis.
+- [x] Join the first Dell and GPU workstation as workers. The GPU node advertises one NVIDIA GPU and a device-access pod passed; existing Docker AI services remain outside K3s.
+- [x] Verify all three voters, API access, cluster DNS and node-to-node service networking.
+- [x] Deploy a synthetic three-replica HTTP service, initially one replica per application host.
+- [x] Back up cluster snapshots plus the server token to NAS; an actual isolated snapshot/bootstrap restore passed. This is not a full application recovery exercise.
+- [x] Test real Pi reboots and an initial-server K3s service outage, with API/HTTP probes passing. A worker reconnected while the bootstrap server was stopped.
+- [x] Stop the dedicated worker and its K3s workloads; replacements recovered on survivors in about 61 seconds, with two failed HTTP samples before recovery. Restore all five nodes.
+- [x] Advertise one NVIDIA GPU and pass a Kubernetes device-access pod.
+- [x] Maintain at least two cluster-DNS replicas on distinct application hosts, with a disruption budget.
 
 This is a three-voter topology. Extra application capacity joins as workers.
 
@@ -70,7 +73,7 @@ This is a three-voter topology. Extra application capacity joins as workers.
   The first normal weigh-in after the move passed over Wi-Fi and was imported
   successfully; longer idle/range testing remains separate.
 - [ ] Test idle time, reboot, reconnect and NAS interruption for the Bluetooth reader.
-- [ ] Retire the corresponding k3s-cp-01 duties only after each replacement passes.
+- [x] Retire the corresponding k3s-cp-01 duties after each replacement passes.
 
 Both Pi-local mount-loss/recovery checks pass. Kodi's media share is read-only;
 the Bluetooth gateway rejects missing NAS storage without a local fallback and
@@ -100,11 +103,14 @@ not open the Pis to ordinary cluster application placement.
 
 ## Current next action
 
-Bluetooth collector restart recovery has passed. The mini PC is prepared in
-place as k3s-cp-01 and has passed a headless reboot with no failed units. No K3s
-installation has started. Next verify the two wired voters and Wi-Fi Bluetooth
-voter's connectivity, cgroup
-memory support, stable addressing and local datastore storage before the
-three-server installation. Keep sustained radio coverage, CEC and real NAS outage
-acceptance visible as outstanding checks. Both Pis retain their full voting-server
-role; k3s-cp-01 remains eligible for applications.
+The five-node cluster is running with three full voters and two workers. Quorum,
+worker replacement, GPU access, NAS backup and isolated restore checks have passed.
+The Kodi maintenance reboot guard is installed and deferred correctly during
+playback. GPS-preferred time with internet fallback is configured on all nodes.
+
+Next define stable LAN entry points and DHCP reservations, then migrate the
+read-only health dashboard with per-node NAS guards before moving stateful writers.
+Retained applications currently remain in Docker; no application-level failover is
+claimed for them yet. Add the second Dell after its hardware check. Keep sustained
+radio coverage, CEC, physical NAS interruption and TerraMaster time configuration
+visible as outstanding checks.
