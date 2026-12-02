@@ -2,9 +2,9 @@
 
 ## Control plane and applications
 
-ShackUbu, lab-pi-a and lab-pi-b form the initial three-member control plane and
+k3s-cp-01, k3s-cp-02 and k3s-cp-03 form the initial three-member control plane and
 embedded etcd datastore. All three retain API and controller components so that
-losing ShackUbu does not leave a datastore with no working control plane.
+losing k3s-cp-01 does not leave a datastore with no working control plane.
 
 The Pis participate in voting and cluster management. They hold complete etcd
 replicas rather than lightweight witness records. Block ordinary application
@@ -17,7 +17,7 @@ experimental and affects node discovery, upgrade controllers and API egress;
 it is not the initial installation plan. See
 [K3s advanced options](https://docs.k3s.io/advanced#running-agentless-servers-experimental).
 
-Agent provides general and GPU application capacity. ShackUbu can also host
+k3s-gpu-01 provides general and GPU application capacity. k3s-cp-01 can also host
 applications after its local Kodi and Bluetooth duties move. Add the Dells as
 workers after checking their installed CPU, RAM, disks, Ethernet and stability.
 Keep intermittently powered machines out of the voter set.
@@ -63,14 +63,14 @@ essential infrastructure independently reachable while building the cluster.
 ## Local hardware
 
 Kodi uses the television's HDMI/audio path. Test playback, hardware decoding,
-audio, CEC and reboot recovery on lab-pi-a before retiring the ShackUbu player.
+audio, CEC and reboot recovery on k3s-cp-02 before retiring the k3s-cp-01 player.
 Run that test while the Pi is participating in cluster management, including
 resource use and cluster-response checks.
 
 Bluetooth collection uses a particular radio, its range and controller-specific
 pairing. Keep BlueZ keys and health capture files on the dedicated NAS storage
 with no local fallback. Test final bathroom placement, idle wake-up, reconnect,
-backlog and host restart before moving the automatic collector from ShackUbu.
+backlog and host restart before moving the automatic collector from k3s-cp-01.
 Moving a container alone does not provide a replacement radio or pairing.
 
 ## Acceptance

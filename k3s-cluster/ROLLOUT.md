@@ -8,12 +8,13 @@
 - [x] Establish that the card reader will be on the Windows workstation.
 - [x] Insert the first SD card and identify the physical target by reader, capacity and device identity.
 - [x] Select the official Raspberry Pi OS Lite 64-bit image and record its release and checksum.
-- [ ] Write and verify that card using Raspberry Pi Imager.
-- [ ] Configure the correct hostname, SSH access and local account without committing credentials.
+- [x] User manually wrote the first card using Raspberry Pi Imager and reported completion.
+- [x] Configure the first hostname/account/SSH; verify login and install the existing WSL public key.
 - [ ] Boot on wired Ethernet, confirm model/storage/network/SSH and update NAS inventory.
-- [ ] Repeat for the second Pi; verify its identity independently.
+- [x] User manually imaged and booted the second Pi and confirmed SSH and package updates.
+- [ ] Verify the second Pi's identity independently and record both fresh runtime inventories.
 
-Keep the hostnames `lab-pi-a` and `lab-pi-b`. Use the approved card contents
+Use the fresh hostnames `k3s-cp-02` and `k3s-cp-03`. Use the approved card contents
 policy; do not add a backup or preservation requirement. Check the physical disk
 target immediately before every write. An attached USB disk is not evidence that
 it is an SD card reader.
@@ -21,7 +22,8 @@ it is an SD card reader.
 Official image source: [Raspberry Pi OS](https://www.raspberrypi.com/software/operating-systems/).
 The selected release and both compressed/extracted checksums are recorded in
 [image-selection.json](image-selection.json). The image has been downloaded to NAS
-and both hashes verified. The first card write has not started.
+and both hashes verified. The user completed both manual card writes; fresh OS
+build checks and live inventories are separate from the staged image's hashes.
 
 ## 2 Prepare shared infrastructure
 
@@ -38,9 +40,9 @@ them. Do not replace functioning settings with older instructions blindly.
 
 ## 3 Establish the three voters and first worker
 
-- [ ] Initialise embedded etcd on ShackUbu and join both Pis as full K3s servers.
+- [ ] Initialise embedded etcd on k3s-cp-01 and join both Pis as full K3s servers.
 - [ ] Apply matching cluster settings and block ordinary application pods on both Pis.
-- [ ] Join Agent as an application worker and verify the chosen GPU integration separately.
+- [ ] Migrate the GPU workstation as k3s-gpu-01 and verify the chosen GPU integration separately.
 - [ ] Verify all three voters, API access, cluster DNS and node-to-node networking.
 - [ ] Deploy a small synthetic test application across eligible application hosts.
 - [ ] Back up cluster snapshots plus the server token to NAS and test restoration.
@@ -50,12 +52,12 @@ This is a three-voter topology. Extra application capacity joins as workers.
 
 ## 4 Move the local Pi duties
 
-- [ ] Install Kodi from the Pi-compatible repository on lab-pi-a and configure local startup.
+- [ ] Install Kodi from the Pi-compatible repository on k3s-cp-02 and configure local startup.
 - [ ] Verify HDMI, audio, CEC, real playback, memory headroom and control-plane stability together.
-- [ ] Prepare lab-pi-b's folder-only NAS-backed BlueZ storage and supervised health reader.
+- [ ] Prepare k3s-cp-03's folder-only NAS-backed BlueZ storage and supervised health reader.
 - [ ] Verify pairing, exact readings, full backlog, deduplication and final-location Bluetooth coverage.
 - [ ] Test idle time, reboot, reconnect and NAS interruption for the Bluetooth reader.
-- [ ] Retire the corresponding ShackUbu duties only after each replacement passes.
+- [ ] Retire the corresponding k3s-cp-01 duties only after each replacement passes.
 
 Kodi and Bluetooth capture run locally alongside the Pi control plane. They do
 not open the Pis to ordinary cluster application placement.
@@ -71,8 +73,8 @@ not open the Pis to ordinary cluster application placement.
 
 ## Current next action
 
-Open Raspberry Pi Imager with the privileges needed to write the identified SD
-card, configure the first image for lab-pi-a, then write and verify it. The current
-terminal context is not an administrator and automatic Imager launch failed;
-manual app launch is pending. Recheck the physical target immediately before
-writing. No cards have been erased and no K3s services have been installed.
+Finish Kodi installation and configuration on k3s-cp-02, matching the existing
+player's portable settings while adjusting Pi-specific hardware choices. In
+parallel, prepare k3s-cp-03's NAS-backed Bluetooth gateway for the Withings scales.
+Keep the old player and scale reader available until their replacements pass
+acceptance. K3s remains a later step; both Pis retain their full voting-server role.

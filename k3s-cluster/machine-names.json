@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "status": "both_pis_booted_with_fresh_names; existing_pc_hostnames_unchanged",
+  "machines": [
+    {"name": "k3s-cp-01", "hardware_role": "repurposed_mini_pc", "cluster_role": "server", "voter": true, "ordinary_applications": true},
+    {"name": "k3s-cp-02", "hardware_role": "pi5_kodi", "cluster_role": "server", "voter": true, "ordinary_applications": false, "local_service": "Kodi"},
+    {"name": "k3s-cp-03", "hardware_role": "pi5_bluetooth", "cluster_role": "server", "voter": true, "ordinary_applications": false, "local_service": "Bluetooth capture"},
+    {"name": "k3s-gpu-01", "hardware_role": "gpu_workstation", "cluster_role": "worker", "voter": false, "ordinary_applications": true},
+    {"name": "k3s-worker-01", "hardware_role": "dell_9020", "cluster_role": "worker", "voter": false, "ordinary_applications": true},
+    {"name": "k3s-worker-02", "hardware_role": "older_dell", "cluster_role": "worker", "voter": false, "ordinary_applications": true}
+  ]
+}

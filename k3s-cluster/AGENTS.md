@@ -3,13 +3,22 @@
 - Read README.md, ARCHITECTURE.md and ROLLOUT.md before changing the cluster plan.
 - Both Pi 5s are intended as full voting K3s servers, with ordinary application
   scheduling blocked. Kodi and Bluetooth capture are local host services.
-- The starting voter set is ShackUbu, lab-pi-a and lab-pi-b. Agent and later PCs
+- The starting voter set is k3s-cp-01, k3s-cp-02 and k3s-cp-03. k3s-gpu-01 and later PCs
   provide worker capacity. Do not quietly change the Pis to workers.
 - The user authorises fresh Pi images and discarding old SD-card contents.
   No old-content backup is required. Verify the physical target before writing.
 - Keep real health data, captures, keys, credentials, detailed live inventories
   and private operational evidence on NAS. No local fallback or cloud transfer.
 - Keep tokens, passwords, real kubeconfigs and private keys out of this repo.
+- OS login keys and root-only mount bootstrap credentials may live on their
+  intended hosts where required for boot and access. Transfer them directly,
+  protect permissions, and never print them. This does not permit local health
+  records, health capture files or health-device pairing keys.
+- Kodi's non-health runtime library/cache may use local disk; preserve its source
+  profile and migration evidence on NAS. Avoid placing a live Kodi SQLite database
+  on SMB merely to satisfy an overbroad reading of the health storage rule.
+- Use fresh hostnames from machine-names.json when provisioning. Preserve current
+  PC service endpoints until their planned migration; update private live mappings on NAS.
 - Preserve existing services until their replacements pass explicit acceptance.
 - Inspect resource, network and storage state before applying host changes.
 - Local commits are authorised. Push or publication requires user instruction.

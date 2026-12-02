@@ -10,6 +10,6 @@
   "extracted_bytes": 3103784960,
   "extracted_sha256": "d6b60412ea08917399b816985bfb560874025875c2a3644775c4f28fdbf2e3c9",
   "preparation_status": "download_and_extracted_image_hashes_verified",
-  "device_write_status": "not_started",
+  "device_write_status": "both_cards_manually_written_by_user; live_image_identity_checks_separate",
   "storage": "NAS infrastructure imaging directory"
 }
