@@ -1,3 +1,7 @@
+SUPERSEDED FOR THE SHALLOW WALL PANEL: see ../penrose_side_mount_v3/README.md.
+V3 puts the LED sideways and routes wires inside the tile; the V2 rear mount
+below needs extra LED/body/wire clearance behind the backing board.
+
 V2 - ONE-PIECE BOX WITH A STRUCTURAL BACK AND BOARD MOUNTS
 
 This replaces the original open-backed BLACK frames, which failed to print.
