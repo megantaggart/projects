@@ -1,0 +1,294 @@
+<div id="chess-sensing-compare">
+  <style>
+    #chess-sensing-compare { display: flex; flex-direction: column; gap: calc(var(--font-size-base) * 1); color: var(--foreground); }
+    #chess-sensing-compare .cb-heading { display: flex; flex-direction: column; gap: calc(var(--font-size-base) * .25); padding-inline-end: 90px; }
+    #chess-sensing-compare .cb-budget { max-width: 190px; }
+    #chess-sensing-compare .cb-controls { display: flex; flex-wrap: wrap; gap: calc(var(--font-size-base) * 1); align-items: end; }
+    #chess-sensing-compare .cb-variant { flex: 1; min-width: 190px; }
+    #chess-sensing-compare .cb-facts { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 3fr); gap: calc(var(--font-size-base) * .5) calc(var(--font-size-base) * 1); margin: 0; }
+    #chess-sensing-compare .cb-facts dt { font-weight: 500; }
+    #chess-sensing-compare .cb-facts dd { margin: 0; overflow-wrap: anywhere; }
+    #chess-sensing-compare .cb-detail { display: flex; flex-direction: column; gap: calc(var(--font-size-base) * .75); }
+    #chess-sensing-compare .cb-links { display: flex; flex-wrap: wrap; gap: calc(var(--font-size-base) * .5) calc(var(--font-size-base) * 1); }
+    @media (max-width: 460px) { #chess-sensing-compare .cb-facts { grid-template-columns: 1fr; gap: calc(var(--font-size-base) * .25); } #chess-sensing-compare .cb-facts dd { margin-bottom: calc(var(--font-size-base) * .5); } }
+  </style>
+  <div class="cb-heading">
+    <h2>Sensing design comparison</h2>
+    <span class="text-small">400 × 400 mm · 50 mm squares · coil-to-tag gap up to 5 mm · existing XY hardware</span>
+  </div>
+  <div class="cb-controls">
+    <div class="cb-budget">
+      <label class="form-label" for="cb-budget">Sensing budget (£)</label>
+      <input class="form-control tabular-nums" id="cb-budget" type="number" min="1" max="2000" step="10" value="200">
+    </div>
+    <span class="text-small">Prices checked 30 November 2026 · GBP includes 20% VAT · component subtotals, not complete build quotes</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm">
+      <caption class="sr-only">Select a design to compare its cost evidence, construction, identity capabilities and remaining risks.</caption>
+      <thead><tr><th scope="col">Design</th><th scope="col">Identity</th><th scope="col">Priced core only</th><th scope="col">Main build work</th></tr></thead>
+      <tbody id="cb-methods"></tbody>
+    </table>
+  </div>
+  <hr>
+  <section class="cb-detail" aria-labelledby="cb-selected">
+    <h3 id="cb-selected"></h3>
+    <div id="cb-variant-wrap" class="cb-variant" hidden>
+      <label class="form-label" for="cb-variant">Implementation</label>
+      <select class="form-select" id="cb-variant"></select>
+    </div>
+    <div id="cb-cost-summary" class="tabular-nums" aria-live="polite"></div>
+    <div id="cb-cost-track" class="progress" role="progressbar" aria-label="Priced components as a share of sensing budget" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="cb-cost-bar" class="progress-bar"></div></div>
+    <div class="table-responsive"><table class="table table-sm"><thead><tr><th scope="col">Priced components</th><th scope="col" class="text-end">Subtotal</th></tr></thead><tbody id="cb-parts"></tbody></table></div>
+    <dl class="cb-facts" id="cb-facts"></dl>
+    <div class="cb-links" id="cb-sources" aria-label="Sources for selected design"></div>
+    <a href="#cb-methods">Back to all designs</a>
+  </section>
+  <span class="text-small">Unpriced items remain outside the subtotal. No measured reliability percentages or complete-board scan speeds are assumed. Backgammon stacking is a separate requirement.</span>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('chess-sensing-compare');
+  const refs = {
+    stPrice: ['Reader IC prices', 'https://www.digikey.co.uk/en/products/detail/stmicroelectronics/ST25R200-BMET/21700778'],
+    tags: ['25 mm tag prices', 'https://zipnfc.com/25mm-nfc-sticker-clear-wet-inlay-pet-ntag213.html'],
+    metalTags: ['18 mm metal-compatible tag candidate', 'https://zipnfc.com/nfc-sticker-anti-metal-ntag213-18mm-round-white-pvc.html'],
+    strips: ['Exploratory row/column RFID design', 'https://community.st.com/st25-nfc-rfid-tags-and-readers-54/electronic-chessboard-nfc-antenna-arrangement-158683'],
+    rfMux: ['ST antenna-switch design', 'https://www.st.com/resource/en/application_note/an6121-how-to-implement-an-nfc-coil-multiplexer-for-multiantenna-switching-stmicroelectronics.pdf'],
+    mini: ['Mini reader listing', 'https://wavgat.com/product/mini-rc522-rfid-module-13-56mhz-contactless-ic-card-reader-writer-sensor-module/'],
+    marius: ['DIY reader-board demonstration', 'https://www.youtube.com/watch?v=Ktdif_EhXoU'],
+    miso: ['Shared-SPI failure report', 'https://github.com/miguelbalboa/rfid/issues/290'],
+    lc: ['Measured LC prototype', 'https://ietsnut.com/wp-content/uploads/BoczarJedrzej_IP_final_report.pdf'],
+    dgt: ['Commercial resonant architecture', 'https://patents.google.com/patent/US6168158B1/en'],
+    dds: ['Waveform module price', 'https://diybits.co.uk/product/ad9833-dds-signal-generator-module-arduino-sine-square-wave-12-5mhz-spi/'],
+    atPrice: ['Contact-ID chip listing', 'https://uk.farnell.com/c/semiconductors-ics/memory/eeprom?brand=microchip&product-range=1kbit-1-wire-serial-eeprom&st=electronics'],
+    atDemo: ['Manufacturer contact-ID demo', 'https://github.com/MicrochipTech/SWI-Connector-Demo'],
+    dsPrice: ['DS2401 chip price', 'https://www.digikey.co.uk/en/products/detail/analog-devices-inc-maxim-integrated/DS2401/956992'],
+    resistor: ['Contact-resistor design discussion', 'https://forum.allaboutcircuits.com/threads/identifying-chess-pieces-on-a-board.195018/'],
+    camera: ['Camera prices', 'https://www.hossam-uk.com/p/camera-module-3-noir'],
+    pi: ['Computer price', 'https://thepihut.com/collections/raspberry-pi-boards/products/raspberry-pi-zero-2'],
+    cameraSpecs: ['Camera resolution and focus', 'https://www.raspberrypi.com/documentation/accessories/camera.html'],
+    white: ['White IR film', 'https://www.tokaioptical.com/en/product14/'],
+    black: ['Black IR acrylic', 'https://www.perspex.co.uk/Perspex/media/General/technical-library/PDFs/Perspex-Design-Guide.pdf'],
+    opticalCode: ['Marker decoding', 'https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_detection.html'],
+    rgb: ['RGB sensor price', 'https://www.digikey.co.uk/en/products/detail/texas-instruments/OPT4060DTSR/22116843'],
+    reflect: ['Reflectance sensor price', 'https://cpc.farnell.com/vishay/tcrt5000/sensor-optical-transistor-o-p/dp/SC14696'],
+    hall: ['Hall sensor price', 'https://www.digikey.co.uk/en/products/detail/texas-instruments/DRV5032FADMRR/7650231'],
+    hybrid: ['Working Hall + moving RFID build', 'https://www.reddit.com/r/chess/comments/1jwfo9a/introducing_checkmate/'],
+    magnet: ['Magnetic coding prototype', 'https://jcchincheong-bb.github.io/projects/chess-playing-robot/index/'],
+    capacitive: ['Commercial passive capacitive tags', 'https://www.displax.com/object-recognition-passive-tags'],
+    ir: ['Ready-made IR ID tag price', 'https://dasmikro.com/product/dasmikro-transponder-tiny-v2-for-mini-z-racing-timing-compatible-robitronic-and-easylap-dsk-139/'],
+    cerno: ['Commercial sensing-board benchmark', 'https://tabutronic.com/product/tabutronic-cerno-35mm-look-macassar-with-tags/']
+  };
+  const cameraParts = [['Wide NoIR camera', 33.60], ['Pi Zero 2 W computer', 14.40]];
+  const methods = [
+    {id:'rfid', name:'RFID: switched coils', identity:'Unique digital ID', work:'Custom RF PCB and tuning', price:'£33.40 (8 readers)',
+      variants:[
+        {name:'8 readers × 8 coils', parts:[['10 ST25R200 ICs (2 spare)',24.18],['32 ordinary NTAG213 tags',9.22]], extra:'Reader support circuits, 64 coils and matching/switching networks, PCBs, controller, interconnect, power and delivery.', topology:'Eight compact 2 × 4-square tiles; sequential sensing first, parallel scans only after testing.'},
+        {name:'1 reader × 64 coils', parts:[['1 ST25R200 IC',3.20],['32 ordinary NTAG213 tags',9.22]], extra:'64-way RF switching/matching, long feeds, PCB coils, controller, power and delivery.', topology:'Fewest reader chips; largest RF fanout and most difficult shared switching network.'},
+        {name:'16 readers × 4 coils', parts:[['16 ST25R200 ICs at quoted 10+ tier',38.69],['32 ordinary NTAG213 tags',9.22]], extra:'16 frontend support circuits, 64 coil matching/switching networks, PCBs, controller, interconnect and power.', topology:'Small 2 × 2-square tiles keep RF paths short; more reader ICs but smaller repeatable PCBs.'},
+        {name:'32 readers × 2 native antennas', parts:[['32 ST25R200 ICs',71.02],['32 ordinary NTAG213 tags',9.22]], extra:'32 frontend support circuits, dual-antenna matching, coils, PCBs, controller, interconnect and power.', topology:'Uses supported two-antenna mode to reduce external RF switching; more frontends to assemble.'},
+        {name:'64 readers × 1 coil (bare ICs)', parts:[['64 ST25R200 ICs',142.05],['32 ordinary NTAG213 tags',9.22]], extra:'64 complete frontend support circuits, coils, PCB assembly, controller, interconnect and power.', topology:'No external antenna multiplexer; bare-chip subtotal already consumes most of £200.'},
+        {name:'8 LF readers (125 kHz)', parts:[['8 EM4095 frontend ICs',34.85]], extra:'Compatible LF tags, support circuits, coils, RF switching, PCBs, controller and power.', topology:'Public manufacturer reference circuit. Common EM4100-style tags lack multi-tag inventory; HF tags above are incompatible.'}
+      ],
+      evidence:'Commercial full-identity boards exist below 50 mm pitch; this custom 64-coil system remains untested.',
+      recovery:'Reads arbitrary arrangements after registering tag IDs.', surface:'Ordinary opaque nonmetallic top; no windows.', motion:'Steel, magnets and inactive coils can detune the system; sensing must be tested with the actual carriage.',
+      backgammon:'Different coil geometry or registered checker slots. HF inventory can enumerate tags; point assignment and stack reading remain separate tests.',
+      test:'Two adjacent squares at the maximum 5 mm gap, all nearby tags present; record wrong-cell reads, misses and time.',
+      tagNote:'The priced ordinary stickers are 25 mm wide. Smaller bases may need smaller tags. The quoted 18 mm metal-compatible alternative costs about £19.97 for 32, but must still be tested with the movement insert.',
+      sources:['stPrice','tags','metalTags','rfMux','cerno']},
+    {id:'modules', name:'RFID: 64 mini modules', identity:'Unique digital ID', work:'Digital wiring; ready-tuned modules', price:'US$28.80–39.68 + £9.22', parts:[['64 advertised mini reader modules','US$28.80–39.68'],['32 ordinary NTAG213 tags',9.22]],
+      extra:'UK landed module quote, VAT/import delivery, controller, SPI selection/buffers, power, wiring and mounts.',
+      topology:'One 37.5 × 33 mm module per 50 mm square. Antennas and matching arrive assembled.',
+      evidence:'A creator demonstrates a mini-RC522 chessboard. This exact 64-module layout and advertised supply lot are not validated.',
+      recovery:'Direct piece IDs; arbitrary setups can be recovered.', surface:'Ordinary opaque nonmetallic top.', motion:'Reader fields and adjacent resonant antennas still need scheduling and testing. Some modules do not release shared SPI MISO.',
+      backgammon:'NFC-A anticollision exists; stacked tags and point localisation are not established.',
+      test:'Buy two samples first: verify dimensions, chip/library operation, shared SPI, adjacent reads and carriage compatibility.',
+      tagNote:'The £9.22 baseline is for 25 mm ordinary stickers. A smaller or metal-compatible tag may change the cost and coupling.',
+      sources:['mini','tags','metalTags','marius','miso']},
+    {id:'rfidstrips', name:'RFID: row/column inventory', identity:'Unique ID sets intersected', work:'16 strip antennas; experimental layout', price:'Not costed', parts:[],
+      extra:'Selected reader, inventory-capable tags, 16 strip coils and matching/switching, PCB, controller and validation.',
+      topology:'Inventory IDs along eight rows and eight columns; match the same UID in a row and column to determine its square.',
+      evidence:'An ST engineer proposed this after a four-coil prototype. No completed 16-strip chessboard was established in that thread.',
+      recovery:'Direct IDs if row and column inventories are spatially unambiguous.', surface:'Ordinary opaque nonmetallic surface.', motion:'Long overlapping coils, nulls, neighbouring reads and metal loading need careful layout.',
+      backgammon:'A different geometry would be needed; multi-tag inventory alone does not establish stack order or point assignment.',
+      test:'Two rows and two columns with four different tags; check that every UID has one unique intersection.',
+      sources:['strips','rfMux']},
+    {id:'lc', name:'Passive LC resonance', identity:'12 type/colour frequencies', work:'Analogue reader and calibration', price:'£5.79 waveform source only', parts:[['AD9833 waveform-generator module',5.79]],
+      extra:'32 tag coils/capacitors, coil driver, bridge/demodulator or receiver, ADC/comparator, switching, 64 board coils, PCB, controller and test equipment.',
+      topology:'Excite a coil-and-capacitor tag; measure its resonance by frequency sweep, ringdown or oscillator feedback.',
+      evidence:'Commercial DGT architecture; measured DIY reader distinguished four tags. No validated complete DIY BOM selected.',
+      recovery:'Direct type and colour, including arbitrary chess positions. Individual pawns need not have unique IDs.', surface:'Opaque, uninterrupted nonmetallic top.', motion:'Calibrate finished pieces with steel inserts; moving conductive material and ferrite bias can change response.',
+      backgammon:'Two colours can be coded, but resonant amplitude is not a dependable stack counter.',
+      test:'One reader and three finished tags, then adjacent 50 mm cells. Measure frequency separation over offset, gap, neighbours and magnet positions.',
+      sources:['dds','lc','dgt']},
+    {id:'contact', name:'Two-contact digital ID', identity:'Factory unique digital ID', work:'Simple protocol; durable contacts', price:'£7.68 for 32 ID chips',
+      variants:[
+        {name:'AT21CS01 serial-ID chips', parts:[['32 AT21CS01 chips at quoted 25+ tier',7.68]], extra:'Piece contact pads, 64 board contact sites, multiplexing, controller, PCB, compliant contacts and finishes.', topology:'Two contacts provide both power and serial data. Manufacturer firmware demo exists; protocol is not Dallas 1-Wire.'},
+        {name:'DS2401 serial-ID chips', parts:[['32 DS2401 chips at quoted 25+ tier',76.78]], extra:'Piece contact pads, 64 board contact sites, multiplexing, controller, PCB, compliant contacts and finishes.', topology:'Two-contact Dallas 1-Wire serial identity; mature software, higher quoted chip cost.'}
+      ],
+      evidence:'Identification chips and connector demos are established; reliable sliding chess contacts need a mechanical prototype.',
+      recovery:'Direct identity independent of starting position.', surface:'Exposed contact pads on empty squares; concentric pads tolerate rotation, not arbitrary displacement.', motion:'Contact drag, dirt and wear matter. Keep board pads flush; avoid raised pins catching pieces.',
+      backgammon:'One contact site reads the bottom checker only; stacks need another scheme.',
+      test:'Two bases and one square; repeatedly drag, rotate and reseat them. Log failed IDs and inspect wear.',
+      sources:['atPrice','atDemo','dsPrice']},
+    {id:'resistor', name:'Resistor-coded contacts', identity:'12 analogue resistance classes', work:'ADC circuit; durable contacts', price:'Not costed', parts:[],
+      extra:'32 resistors, 32 base contact sets, 64 board contact sites, ADC/multiplexing, controller, PCB and finishes.',
+      topology:'Measure a resistor between two base pads. A centre pad and surrounding ring accommodate rotation.',
+      evidence:'Straightforward measurement principle and chess design discussions; no complete magnetic sliding build verified here.',
+      recovery:'Can identify type/colour after resistance calibration.', surface:'Visible conductive pads.', motion:'Dirt and contact pressure alter measured resistance; open circuits can resemble missing pieces.',
+      backgammon:'Contact sees the bottom checker; stack counting is unsolved.',
+      test:'Select widely separated resistor values; measure contact resistance after many sliding cycles and with light contamination.',
+      sources:['resistor']},
+    {id:'headcamera', name:'Camera on moving head', identity:'Printed digital marker', work:'Vision code, windows and cable routing', price:'£48 camera/computer core', parts:cameraParts,
+      extra:'SD/power/ribbon, IR lights, close-focus mounting, 64 readable windows, moving cable management and any computer upgrade.',
+      topology:'Existing XY head visits each square and photographs a passive underside marker.',
+      evidence:'Marker decoding is established. This hidden-window moving-head implementation is a design to test.',
+      recovery:'Direct identity; complete scan required for unknown positions.', surface:'Each optical window must expose a whole marker, including its border.', motion:'Uses existing XY hardware; camera must focus at its real distance. Scanning and motion share the head.',
+      backgammon:'Windows or transparent regions must suit the new layout; only bottom checkers are visible in stacks.',
+      test:'Decode markers through one actual window under rotation/offset; then measure four-square scan time and cable clearance.',
+      sources:['camera','pi','cameraSpecs','opticalCode']},
+    {id:'wholecamera', name:'One whole-board IR camera', identity:'Printed marker + position', work:'Optical top and enclosure geometry', price:'£48 camera/computer core', parts:cameraParts,
+      extra:'Image-preserving black AND white IR-pass surface, lights, SD/power, mounts/mirrors, computer performance and protection layers.',
+      topology:'One fixed camera reads piece undersides across the board; no electronic tags in pieces.',
+      evidence:'NIR-hidden markers and black/white IR-pass materials exist. The complete chessboard optical stack is unverified.',
+      recovery:'Direct identity and positions in one unobstructed image.', surface:'Entire board must preserve a sharp IR image. White film pricing remains unknown.', motion:'Opaque gantry beams can block codes. A 67° vertical view needs about 302 mm optical distance for a 400 mm board.',
+      backgammon:'Flexible flat layouts; an underside camera sees only the bottom checker in a stack.',
+      test:'Decode edge and corner markers through real black/white samples, with a mock gantry in place. Benchmark full-resolution processing.',
+      sources:['camera','pi','cameraSpecs','white','black','opticalCode']},
+    {id:'fixedoptical', name:'Fixed optical readers', identity:'Colour or binary class code', work:'64 cells, optics and calibration', price:'£87.31 for 64 RGB sensors',
+      variants:[
+        {name:'64 RGBW sensors', parts:[['64 bare OPT4060 sensors at quoted 50+ tier',87.31]], extra:'White LEDs, optical baffles/windows, PCBs, bus segmentation, controller, labels and calibration.', topology:'One colour reading per square; 12 distinguishable chess colours must be measured, not assumed.'},
+        {name:'256 binary reflectance channels', parts:[['256 TCRT5000 channels at quoted 10+ tier',165.89]], extra:'Spatially separated detectors, baffles/windows, ADC/multiplexing, PCBs, controller and guards/reference channels.', topology:'Four spatial bits per square offer 16 patterns in theory. Package footprint and centring must fit the actual base.'}
+      ],
+      evidence:'Reflectance/colour sensing is established; the full identified chess array is not validated.',
+      recovery:'Direct classes if the palette or spatial code separates reliably.', surface:'Small clear windows; optics compete with the magnet for underside clearance.', motion:'Fixed PCBs/baffles add magnetic gap; coded patches must stay over their read regions.',
+      backgammon:'Requires a different registered-slot layout; cannot count arbitrary stacks.',
+      test:'Two cells with all 12 classes; test offsets, ambient light, window reflections, dirt and label wear.',
+      sources:['rgb','reflect']},
+    {id:'reflectscan', name:'Moving passive optical scan', identity:'Printed rings or colour patch', work:'Cheap reader; scan decoding', price:'£0.65 reflectance channel only', parts:[['1 TCRT5000 emitter/detector',0.65]],
+      extra:'ADC/MCU, baffle, illumination control, windows, analogue support, labels and mounting. RGB variant needs a colour-capable reader.',
+      topology:'Existing head sweeps a black/white ring code, or stops beneath a uniform colour patch.',
+      evidence:'Reflectance readers are established; the chess code geometry and decoder remain a prototype.',
+      recovery:'Direct classes after a full scan; no battery in pieces.', surface:'Window must expose the scan path, not just a pinhole.', motion:'Low added head hardware; identity scan takes mechanical travel and accurate centre estimation.',
+      backgammon:'Needs transparent read areas aligned with the new layout; bottom-checker limitation remains.',
+      test:'Compare broad colour patches and wide binary rings using the real board/window and placement tolerance.',
+      sources:['reflect','opticalCode']},
+    {id:'hall', name:'Hall or reed occupancy', identity:'Remembered from known start', work:'Simple sensor grid and game state', price:'£14.82 for 64 Hall sensors', parts:[['64 bare DRV5032 Hall sensors',14.82]],
+      extra:'32 piece magnets, PCB/wiring, digital input expansion, controller, power and debounce/state handling.',
+      topology:'Detect which squares are occupied; infer identities from the starting position and moves.',
+      evidence:'Many completed DIY chessboards; it is occupancy sensing, not independent piece identification.',
+      recovery:'Cannot identify a random setup or swapped pieces without manual setup or another reader.', surface:'Ordinary opaque board.', motion:'Drag magnet can trigger sensors. Piece magnets must not pull neighbouring pieces together.',
+      backgammon:'A different occupancy layout is needed; occupancy is not checker count.',
+      test:'Capture, castling, promotion and accidental lifts with the movement magnet in representative positions.',
+      sources:['hall','hybrid']},
+    {id:'hybrid', name:'Hall + moving RFID reader', identity:'RFID identity; Hall changes', work:'Grid plus one head reader', price:'£27.24 selected chips/tags', parts:[['64 bare Hall sensors',14.82],['32 ordinary NTAG213 tags',9.22],['1 ST25R200 IC (not complete module)',3.20]],
+      extra:'One complete RFID frontend/antenna or module, magnets, grid PCB/wiring, input expansion, controller, head mount and power.',
+      topology:'Hall detects normal moves; the existing carriage scans IDs for setup, recovery or uncertain pieces.',
+      evidence:'CheckMATE creator demonstrated this architecture. Public complete construction package not found.',
+      recovery:'Full identity after a mechanical scan; ordinary moves need not rescan every ID.', surface:'Ordinary opaque nonmetallic board.', motion:'One scanner uses existing XY motion. Keep reader coupling workable around the drag magnet.',
+      backgammon:'Fast sensing grid must change with layout; a slow registered-position RFID scan remains possible.',
+      test:'One moving reader with two Hall cells and finished pieces; test setup scan, capture and recovery.',
+      sources:['hall','tags','stPrice','hybrid']},
+    {id:'magcodes', name:'Coded magnetic identity', identity:'Analogue signatures', work:'Hall calibration and base design', price:'Not costed', parts:[],
+      extra:'Analogue Hall sensors, magnets/spacers, ADC/multiplexing, PCBs, controller and calibration fixtures.',
+      topology:'Vary magnetic field strength, polarity or pattern to encode classes.',
+      evidence:'A published builder reports up to 7 viable types and about 90% position recognition; reliable 12-class coding not established.',
+      recovery:'Possible direct classes, dependent on actual separation of signatures.', surface:'Opaque board.', motion:'Field signatures change with gap, offset, neighbours and the robot magnet.',
+      backgammon:'No demonstrated general stack count or shared-grid solution.',
+      test:'Measure all proposed classes over the full placement/gap range before building a large array.',
+      sources:['magnet']},
+    {id:'capacitive', name:'Capacitive passive patterns', identity:'Conductive pad pattern', work:'Dense touch sensing and firmware', price:'Not costed', parts:[],
+      extra:'Capacitive sensor surface, controller, shielding, conductive tags and custom firmware or commercial integration.',
+      topology:'A conductive pattern changes a mutual-capacitance grid; pieces need no batteries.',
+      evidence:'Commercial passive object recognition exists. The cited product supports up to 20 contact points across tags, not a proven 32-piece chess array.',
+      recovery:'Direct pattern identity where the reader supports enough objects and codes.', surface:'Potentially continuous opaque dielectric top.', motion:'Hands, air gaps and moving metal alter coupling; shielding may conflict with magnetic access.',
+      backgammon:'Dense groups and stacks are not established for this board.',
+      test:'First verify 32 simultaneous stationary markers and the required footprint with a suitable controller.',
+      sources:['capacitive']},
+    {id:'activeir', name:'Powered IR ID pieces', identity:'Digital ID', work:'Power and electronics in each piece', price:'US$384 for 32 ready tags', parts:[['32 DasMikro ready-made ID transmitters','US$384']],
+      extra:'32 power sources/charging, board receivers, windows, decoding and controller. Custom boards require a separate BOM.',
+      topology:'Ready-made racing tags transmit IDs while powered; a custom query/reply tag would need its own electronics.',
+      evidence:'Complete IR ID transmitters are sold. Cheap autonomous optical-query tags were not verified.',
+      recovery:'Direct identity wherever the optical link is visible.', surface:'Optical windows required.', motion:'Batteries and electronics enlarge bases; optical isolation still matters.',
+      backgammon:'Powered stacked checkers obstruct optical links.',
+      test:'One tag and receiver: verify protocol and current consumption before considering 32 pieces.',
+      sources:['ir']},
+    {id:'reuse', name:'Reuse commercial sensing board', identity:'Commercial full recognition', work:'Interface and mechanical integration', price:'€289.90 board benchmark', parts:[['Cerno 35 mm-pitch board incl. 34 tags','€289.90']],
+      extra:'Different-size or used-board quote, controller/interface work, integration and any sensor-layer changes.',
+      topology:'Reuse a proven sensing layer instead of designing the reader hardware.',
+      evidence:'Complete commercial product; cited example uses 35 mm squares, not the proposed 50 mm pitch.',
+      recovery:'Direct recognition through the vendor protocol.', surface:'Vendor board construction limits customisation.', motion:'Underlying metal, thickness and sensor layer may prevent straightforward magnetic-carriage integration.',
+      backgammon:'Commercial chess geometry does not automatically support a backgammon top.',
+      test:'Obtain dimensions/protocol and test magnetic motion through the intact sensor layer before modification.',
+      sources:['cerno']}
+  ];
+  const $ = id => root.querySelector('#' + id);
+  const esc = x => String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const money = x => '£' + x.toFixed(2);
+  let state = {method:'rfid', variant:0, budget:200};
+  const restore = saved => {
+    const s = saved && saved.modelContent ? saved.modelContent : saved;
+    if (!s || typeof s !== 'object') return;
+    if (methods.some(m => m.id === s.method)) state.method = s.method;
+    if (Number.isFinite(s.budget) && s.budget > 0 && s.budget <= 2000) state.budget = s.budget;
+    if (Number.isInteger(s.variant) && s.variant >= 0) state.variant = s.variant;
+  };
+  restore(window.openai && window.openai.widgetState);
+  const persist = () => {
+    if (window.openai && window.openai.setWidgetState) {
+      Promise.resolve(window.openai.setWidgetState({modelContent:{...state},privateContent:null})).catch(() => {});
+    }
+  };
+  function render() {
+    const method = methods.find(m => m.id === state.method) || methods[0];
+    if (!method.variants || state.variant >= method.variants.length) state.variant = 0;
+    const variant = method.variants ? method.variants[state.variant] : method;
+    const parts = variant.parts || [];
+    const completeCurrency = parts.length > 0 && parts.every(p => typeof p[1] === 'number');
+    const known = parts.reduce((sum,p) => sum + (typeof p[1] === 'number' ? p[1] : 0),0);
+    $('cb-budget').value = state.budget;
+    $('cb-methods').innerHTML = methods.map(m => '<tr><th scope="row"><button type="button" class="btn btn-ghost" data-method="'+esc(m.id)+'" aria-pressed="'+(m.id===method.id)+'">'+esc(m.name)+'</button></th><td>'+esc(m.identity)+'</td><td class="tabular-nums">'+esc(m.price)+'</td><td>'+esc(m.work)+'</td></tr>').join('');
+    $('cb-selected').textContent = method.name;
+    $('cb-variant-wrap').hidden = !method.variants;
+    $('cb-variant').innerHTML = method.variants ? method.variants.map((v,i) => '<option value="'+i+'" '+(i===state.variant?'selected':'')+'>'+esc(v.name)+'</option>').join('') : '';
+    $('cb-parts').innerHTML = parts.length ? parts.map(p => '<tr><td>'+esc(p[0])+'</td><td class="text-end tabular-nums">'+esc(typeof p[1] === 'number' ? money(p[1]) : p[1])+'</td></tr>').join('') : '<tr><td colspan="2">No complete, quantity-appropriate component selection priced yet</td></tr>';
+    $('cb-cost-summary').textContent = completeCurrency ? 'Priced core '+money(known)+' · '+(known<=state.budget ? money(state.budget-known)+' left before unpriced items' : money(known-state.budget)+' above budget before unpriced items') : 'Complete GBP subtotal unavailable · no budget-fit claim';
+    $('cb-cost-track').hidden = !completeCurrency;
+    const pct = Math.min(100,known/state.budget*100);
+    $('cb-cost-track').setAttribute('aria-valuenow',String(Math.round(pct)));
+    $('cb-cost-track').setAttribute('aria-valuetext',completeCurrency ? money(known)+' priced core out of '+money(state.budget)+'; unpriced items excluded' : 'Not costed');
+    $('cb-cost-bar').style.width = pct+'%';
+    const facts = [
+      ['Still unpriced',variant.extra || method.extra], ['Architecture',variant.topology || method.topology],
+      ...(method.tagNote ? [['Tag / base fit',method.tagNote]] : []),
+      ['Evidence',method.evidence], ['Setup / recovery',method.recovery], ['Board surface',method.surface],
+      ['Movement integration',method.motion], ['Backgammon',method.backgammon], ['Decisive test',method.test]
+    ];
+    $('cb-facts').innerHTML = facts.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('');
+    $('cb-sources').innerHTML = method.sources.map(key => '<a href="'+esc(refs[key][1])+'" target="_blank" rel="noopener noreferrer">'+esc(refs[key][0])+'</a>').join('');
+  }
+  root.addEventListener('click',event => {
+    const button = event.target.closest('button[data-method]');
+    if (!button || !root.contains(button)) return;
+    state.method = button.dataset.method;
+    state.variant = 0;
+    render();
+    persist();
+    if (typeof $('cb-selected').scrollIntoView === 'function') {
+      const reduce = !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      $('cb-selected').scrollIntoView({block:'start',behavior:reduce?'auto':'smooth'});
+    }
+  });
+  $('cb-variant').addEventListener('change',event => {state.variant=Number(event.target.value);render();persist();});
+  $('cb-budget').addEventListener('change',event => {
+    const value = Number(event.target.value);
+    if (Number.isFinite(value) && value > 0) state.budget = Math.min(2000,value);
+    render();persist();
+  });
+  window.addEventListener('openai:set_globals',event => {
+    if (event.detail && event.detail.globals && event.detail.globals.widgetState) {restore(event.detail.globals.widgetState);render();}
+  });
+  render();
+})();
+</script>
