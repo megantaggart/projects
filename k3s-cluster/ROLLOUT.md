@@ -30,6 +30,7 @@ build checks and live inventories are separate from the staged image's hashes.
 - [x] Rename the former mini PC to k3s-cp-01 and verify DNS and SSH after reboot.
 - [x] Retire its migrated Kodi/Bluetooth services and remove reviewed desktop/media/printing packages and orphaned dependencies.
 - [x] Enable headless boot, disable its unused standalone container runtime and block automatic sleep; preserve network, DNS, time and monitoring services.
+- [x] Configure and verify daily supported-release OS updates on all five available hosts, with staggered persistent timers and automatic reboots disabled. See [daily maintenance](UPDATES.md).
 - [ ] Check the Dells' BIOS model, CPU, RAM, detected disks and diagnostics.
 - [x] Inventory the first Dell and prepare k3s-worker-01; verify headless reboot, DNS, SSH, time sync and memory cgroups. Full disk diagnostics remain separate.
 - [ ] Review SSD/NVMe storage for the Pi voters and measure disk health/latency.
@@ -88,6 +89,7 @@ not open the Pis to ordinary cluster application placement.
 - [ ] Design and test writer fencing and ownership recovery before moving database writers.
 - [ ] Add checked Dell PCs and other machines as workers one at a time.
 - [ ] Identify the Home Assistant installation type and plan its migration separately.
+- [ ] Inventory AI containers, standalone runtimes and Python environments; automate daily release checks and versioned, tested rollouts separately from OS patching.
 - [ ] Record acceptance results, rollback instructions and remaining dependencies on NAS.
 
 ## Current next action
