@@ -115,7 +115,24 @@ the original. Do not introduce a fake EDID or install a desktop to mask detectio
 
 The current k3s-cp-02 test uses `video=HDMI-A-1:1920x1080@60D`; HDMI-A-1
 maps to the board's HDMI0 port. It allowed Kodi 21.3 and the authenticated API to
-start after one reboot. Physical picture, audio and CEC acceptance remain pending.
+start after one reboot. The user subsequently found that the case prevented the
+micro-HDMI plug from seating fully. Reseating it restored the picture, including
+after a reboot. The forced diagnostic remains installed; normal hotplug recovery,
+audio, CEC and media playback still require separate acceptance.
+
+The first media attempt stalled while the Pi also became unreachable over Wi-Fi.
+After Ethernet was attached, SSH recovered and the wired default route had metric
+100 versus Wi-Fi's 600. Memory pressure was absent in that snapshot. Reopen the
+stalled stream and verify playback before attributing the failure to a codec.
+The subsequent stall exposed an established SMB connection still bound to the
+Wi-Fi address despite Ethernet taking the default route. Route preference alone
+does not migrate an established TCP session. During a planned interface switch,
+stop Kodi, reconnect its media mounts and verify that the NAS session uses the
+wired address before resuming playback.
+The media mount now uses `nosharesock` to avoid reusing the stale shared SMB
+transport. After a clean remount, its NAS session was verified on Ethernet and
+the user confirmed sustained playback was smooth. Wi-Fi remains configured as
+fallback. A future live interface-loss test remains separate from this recovery.
 
 While a forced `D` mode is active, a connector can report connected and Kodi/API
 can run even with zero EDID bytes. This proves the forced software output path,
