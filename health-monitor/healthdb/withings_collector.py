@@ -12,6 +12,7 @@ import sys
 import time
 
 from .storage import data_root, require_nas_path
+from .gateway_paths import gateway_name, withings_profile
 from .withings_import import import_captures
 from .withings_probe import supervised_probe
 from .withings_recovery import recover_adapter, recovery_due
@@ -89,9 +90,16 @@ def main():
     root = data_root()
     if sys.argv[1:] == ["--preflight"]:
         from .withings_auth import local_key
-        profile = json.loads(require_nas_path(root / "devices" / "withings-scale.json").read_text())
+        profile = json.loads(require_nas_path(withings_profile(root)).read_text())
         if local_key(root, profile["address"]) is None:
             raise RuntimeError("A locally provisioned NAS key is required")
+        if gateway_name():
+            from .withings_agent import bond_saved_on_nas, require_pairing_storage
+            from .bluetooth_adapter import resolve_identity
+            require_pairing_storage(root)
+            controller = asyncio.run(resolve_identity(profile))
+            if not bond_saved_on_nas(root, profile['address'], controller['address']):
+                raise RuntimeError('The gateway must have its own NAS-backed scale bond before collection')
         return
     status = restore_status(root)
     recovered = import_captures()

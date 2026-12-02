@@ -21,6 +21,7 @@ import time
 import uuid
 
 from .storage import data_root, require_nas_path
+from .gateway_paths import gateway_name, withings_profile
 
 
 def tlv(kind, payload):
@@ -35,11 +36,13 @@ def hello():
 async def probe(run_id, scan_seconds=30, allow_pairing=False, complete_setup=False, provision_local=False, capture=False, continuous=False):
     from bleak import BleakClient, BleakScanner
     root = data_root()
-    profile = json.loads(require_nas_path(root / "devices" / "withings-scale.json").read_text())
+    profile = json.loads(require_nas_path(withings_profile(root)).read_text())
     from .bluetooth_adapter import resolve_identity, require_identity
     controller = await resolve_identity(profile)
     adapter = controller['name']
     record = {"started_at": datetime.now(timezone.utc).isoformat(), "model": profile["model"], "status": "discovering", "device_info": {}, "frames": []}
+    if gateway_name():
+        record['gateway'] = gateway_name()
     destination = require_nas_path(root / "devices" / "discovery" / ("withings-probe-" + run_id + ".json"))
     destination.parent.mkdir(parents=True, exist_ok=True)
 

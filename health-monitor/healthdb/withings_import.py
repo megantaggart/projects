@@ -140,8 +140,9 @@ def repair_idle_clock_validation(connection, stream, raw, document, parsed):
 
 def import_captures():
     from . import store
+    from .gateway_paths import withings_profile
     root = data_root()
-    profile = json.loads(require_nas_path(root / "devices" / "withings-scale.json").read_text())
+    profile = json.loads(require_nas_path(withings_profile(root)).read_text())
     paths = sorted(require_nas_path(root / "devices" / "discovery").glob("withings-probe-*.json"))
     documents = [(require_nas_path(path), path.read_bytes()) for path in paths]
     decoded = [(path, raw, json.loads(raw)) for path, raw in documents]

@@ -1,15 +1,21 @@
 """Deploy the ordinary-user automatic collector, with code and state on NAS."""
 
 import hashlib
+import argparse
 import json
 from pathlib import Path
 import shlex
+import re
 import subprocess
+import sys
 
 
 REMOTE = r"""
 import datetime, hashlib, json, pathlib, pwd, subprocess, sys, time, traceback
 payload = json.load(sys.stdin)
+gateway = payload.get('gateway')
+if gateway:
+    assert __import__('re').fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', gateway)
 bootstrap = {'__name__': 'storage_bootstrap'}
 exec(payload['files']['storage.py'], bootstrap)
 root = bootstrap['data_root']()
@@ -60,6 +66,9 @@ StandardError=null
 [Install]
 WantedBy=multi-user.target
 '''
+if gateway:
+    content = content.replace('Environment=PYTHONDONTWRITEBYTECODE=1\n',
+                              'Environment=PYTHONDONTWRITEBYTECODE=1\nEnvironment=HEALTHDB_GATEWAY='+gateway+'\n')
 record = {'started_at': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'code_version': payload['version']}
 def run(*args):
     result = subprocess.run(args, capture_output=True, text=True, timeout=35)
@@ -87,6 +96,9 @@ try:
     assert run('systemctl', 'is-enabled', 'health-monitor-withings.service').returncode == 0
     record.update(status='automatic_collector_listening', ordinary_user=True, controller_modes_unchanged=True,
                   collector_health=state.get('health'), automatic_backlog_download=True)
+    if gateway:
+        marker = guard(root / 'devices' / 'gateways' / gateway / 'collector-enabled.json')
+        marker.write_text(json.dumps({'enabled':True,'activated_at':datetime.datetime.now(datetime.timezone.utc).isoformat()}))
 except BaseException as error:
     record.update(status='collector_deployment_failed', error_type=type(error).__name__, error=str(error), traceback=traceback.format_exc())
     run('systemctl', 'stop', 'health-monitor-withings.service')
@@ -107,12 +119,29 @@ raise SystemExit(0 if record['status'] == 'automatic_collector_listening' else 1
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--host', default='shackubu.home.arpa')
+    parser.add_argument('--gateway')
+    parser.add_argument('--sudo-password-stdin', action='store_true', help='Read the authorised remote sudo password from stdin; never put it in argv')
+    args = parser.parse_args()
+    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}', args.host):
+        parser.error('Invalid collector hostname')
+    if args.gateway is not None and not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', args.gateway):
+        parser.error('Invalid gateway name')
     project = Path(__file__).resolve().parents[1]
     files = {path.name: path.read_text(encoding='utf-8-sig') for path in sorted((project / 'healthdb').glob('*.py'))}
     version = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]
+    payload = json.dumps({'files': files, 'version': version, 'gateway': args.gateway}).encode()
+    sudo = 'sudo -n python3 -c '
+    if args.sudo_password_stdin:
+        password = sys.stdin.readline().rstrip('\n')
+        if not password:
+            parser.error('Remote sudo password was not supplied on stdin')
+        payload = password.encode() + b'\n' + payload
+        sudo = 'sudo -k -S -p "" python3 -c '
     result = subprocess.run(
         ['wsl', '-d', 'Ubuntu-24.04', '--', 'ssh', '-T', '-o', 'BatchMode=yes',
-         'megan@shackubu.home.arpa', 'sudo -n python3 -c ' + shlex.quote(REMOTE)],
-        input=json.dumps({'files': files, 'version': version}).encode(), timeout=240,
+         'megan@'+args.host, sudo + shlex.quote(REMOTE)],
+        input=payload, timeout=240,
     )
     raise SystemExit(result.returncode)

@@ -7,12 +7,13 @@ import json
 import subprocess
 
 from .storage import require_nas_path
+from .gateway_paths import bluetooth_directory, bluetooth_receipt, gateway_name, withings_profile
 
 
 def bond_saved_on_nas(root, address, controller_address):
     if len(address) != 17 or any(c not in "0123456789abcdefABCDEF:" for c in address):
         raise ValueError("Invalid scale address")
-    directory = require_nas_path(root / "bluetooth")
+    directory = require_nas_path(bluetooth_directory(root))
     controller = controller_address.upper() if isinstance(controller_address, str) else ''
     if len(controller) != 17 or any(c not in '0123456789ABCDEF:' for c in controller):
         raise ValueError('Invalid controller address')
@@ -28,7 +29,10 @@ def bond_saved_on_nas(root, address, controller_address):
 
 def require_pairing_storage(root):
     """Pair only while the exact NAS-verified Bluetooth process is running."""
-    record = json.loads(require_nas_path(root / "devices" / "bluetooth-storage-setup.json").read_text())
+    record = json.loads(require_nas_path(bluetooth_receipt(root)).read_text())
+    if gateway_name() and (record.get('gateway') != gateway_name()
+                           or record.get('bluez_directory') != str(bluetooth_directory(root))):
+        raise RuntimeError('Bluetooth storage receipt belongs to another gateway')
     result = subprocess.run(
         ["systemctl", "show", "bluetooth", "--property=MainPID", "--value"],
         capture_output=True, text=True, timeout=5,
@@ -108,7 +112,7 @@ async def preflight():
     from .storage import data_root
     root = data_root()
     require_pairing_storage(root)
-    profile = json.loads(require_nas_path(root / "devices" / "withings-scale.json").read_text())
+    profile = json.loads(require_nas_path(withings_profile(root)).read_text())
     from .bluetooth_adapter import resolve_identity
     controller = await resolve_identity(profile)
     path = "/org/bluez/" + controller['name'] + "/dev_" + profile["address"].replace(":", "_")

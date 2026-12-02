@@ -4,6 +4,7 @@ import asyncio
 import json
 
 from .storage import require_nas_path
+from .gateway_paths import withings_profile
 
 
 def other_connections(managed, target):
@@ -17,7 +18,7 @@ def other_connections(managed, target):
 async def recover_adapter(root):
     from dbus_fast import BusType, Variant
     from dbus_fast.aio import MessageBus
-    profile = json.loads(require_nas_path(root / 'devices' / 'withings-scale.json').read_text())
+    profile = json.loads(require_nas_path(withings_profile(root)).read_text())
     from .bluetooth_adapter import resolve_identity
     controller = await resolve_identity(profile)
     adapter_path = '/org/bluez/' + controller['name']

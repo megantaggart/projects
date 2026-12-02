@@ -7,6 +7,7 @@ provisioning. Controller settings are restored afterward; no mode resets the sca
 
 import argparse
 import json
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -15,19 +16,22 @@ import subprocess
 REMOTE = r'''
 import datetime, json, os, subprocess, sys, uuid
 payload = json.load(sys.stdin)
+if payload.get('gateway'):
+    os.environ['HEALTHDB_GATEWAY'] = payload['gateway']
 namespace = {'__name__': 'storage_bootstrap'}
 exec(payload['storage.py'], namespace)
 root = namespace['data_root']()
 guard = namespace['require_nas_path']
-code_root = guard(root / 'devices' / 'reader-code')
+code_root = guard(root / 'devices' / 'gateways' / payload['gateway'] / 'reader-code' if payload.get('gateway') else root / 'devices' / 'reader-code')
 package = guard(code_root / 'healthdb')
 package.mkdir(parents=True, exist_ok=True)
-for name in ('__init__.py', 'storage.py', 'bluetooth_adapter.py', 'withings_probe.py', 'withings_agent.py', 'withings_session.py', 'withings_auth.py'):
+for name in ('__init__.py', 'storage.py', 'gateway_paths.py', 'bluetooth_adapter.py', 'withings_probe.py', 'withings_agent.py', 'withings_session.py', 'withings_auth.py'):
     guard(package / name).write_text(payload.get(name, ''))
 sys.path.insert(0, str(code_root))
 import asyncio
 from healthdb.bluetooth_adapter import resolve_identity, require_identity
-profile = json.loads(guard(root / 'devices' / 'withings-scale.json').read_text())
+from healthdb.gateway_paths import withings_profile
+profile = json.loads(guard(withings_profile(root)).read_text())
 controller = asyncio.run(resolve_identity(profile))
 adapter = controller['name']
 environment = dict(os.environ, PYTHONPATH=str(code_root), PYTHONDONTWRITEBYTECODE='1')
@@ -96,6 +100,8 @@ raise SystemExit(child.returncode)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--host', default='shackubu.home.arpa', help='Existing authorised collector SSH host')
+    parser.add_argument('--gateway', help='Use this gateway-specific NAS profile and BlueZ receipt')
     parser.add_argument('--scan-seconds', type=int, default=30, choices=range(1, 121), metavar='1..120')
     parser.add_argument('--allow-pairing', action='store_true')
     parser.add_argument('--complete-setup', action='store_true')
@@ -104,16 +110,21 @@ def main():
     parser.add_argument('--low-energy', action='store_true', help='Temporarily select LE, restoring original controller settings afterward')
     parser.add_argument('--check-agent', action='store_true', help='Verify NAS key storage and temporary agent registration without connecting')
     args = parser.parse_args()
+    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}', args.host):
+        parser.error('Invalid collector hostname')
+    if args.gateway is not None and not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', args.gateway):
+        parser.error('Invalid gateway name')
     project = Path(__file__).resolve().parents[1]
     payload = {name: (project / 'healthdb' / name).read_text(encoding='utf-8-sig')
-               for name in ('__init__.py', 'storage.py', 'bluetooth_adapter.py', 'withings_probe.py', 'withings_agent.py', 'withings_session.py', 'withings_auth.py')}
+               for name in ('__init__.py', 'storage.py', 'gateway_paths.py', 'bluetooth_adapter.py', 'withings_probe.py', 'withings_agent.py', 'withings_session.py', 'withings_auth.py')}
+    payload['gateway'] = args.gateway
     payload['scan_seconds'] = args.scan_seconds
     payload.update(allow_pairing=args.allow_pairing, low_energy=args.low_energy, check_agent=args.check_agent,
                    complete_setup=args.complete_setup, provision_local_key=args.provision_local_key, capture=args.capture)
     remote_command = '/home/megan/projects/health-monitor-reader/.venv/bin/python -c ' + shlex.quote(REMOTE)
     result = subprocess.run(
         ['wsl', '-d', 'Ubuntu-24.04', '--', 'ssh', '-T', '-o', 'BatchMode=yes',
-         'megan@shackubu.home.arpa', remote_command],
+         'megan@'+args.host, remote_command],
         input=json.dumps(payload).encode(), timeout=args.scan_seconds + (320 if args.complete_setup else 200),
     )
     raise SystemExit(result.returncode)
