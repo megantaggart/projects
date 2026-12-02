@@ -7,7 +7,7 @@ lost, then migrate existing services in small, tested steps.
 
 | Machine | Cluster role | Local duties |
 | --- | --- | --- |
-| k3s-cp-01 | Full K3s server: control plane and embedded etcd; eligible for application workloads | Repurposed mini PC; existing Kodi and health Bluetooth until their replacements pass acceptance |
+| k3s-cp-01 | Full K3s server: control plane and embedded etcd; eligible for application workloads | Repurposed mini PC; Kodi and health Bluetooth moved to the Pis |
 | k3s-cp-02 | Full voting K3s server; ordinary application scheduling blocked | Kodi installed on the host |
 | k3s-cp-03 | Full voting K3s server; ordinary application scheduling blocked | Bluetooth health capture installed on the host |
 | k3s-gpu-01 | Application worker, including GPU workloads | Existing GPU workstation services remain until individually migrated |
@@ -42,8 +42,11 @@ has authorised discarding the existing card contents. Imaging will use a card
 reader on the Windows workstation. Both cards were written manually after Imager
 automation failed to register input. The staged NAS image has both hashes verified;
 those checks do not independently verify which image was selected in the manual
-writes. Kodi setup on k3s-cp-02 and Bluetooth preparation on k3s-cp-03 are in progress;
-see [the rollout](ROLLOUT.md).
+writes. The user has confirmed Kodi playback on k3s-cp-02. Bluetooth capture on
+k3s-cp-03 has passed a normal capture and automatic restart after reboot. The old
+reader is disabled. The mini PC is now k3s-cp-01 and has passed a headless reboot
+and SSH verification after removal of obsolete desktop/media packages; see
+[the rollout](ROLLOUT.md).
 
 The two Pis each have 2 GB RAM and currently boot from microSD. K3s lists 2 GB
 as its server minimum before additional applications. Kodi sharing that memory

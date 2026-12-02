@@ -7,6 +7,9 @@
   provide worker capacity. Do not quietly change the Pis to workers.
 - The user authorises fresh Pi images and discarding old SD-card contents.
   No old-content backup is required. Verify the physical target before writing.
+- After Kodi and Bluetooth migration, the user also authorises repurposing,
+  cleaning or wiping the old mini PC and renaming it k3s-cp-01. Inspect remaining
+  service dependencies before removing packages; retain working remote access.
 - During this setup the user authorises changes needed on both Pis to make them
   work, including boot/display/service fixes and necessary reboots. Do not ask
   again for routine work already within that scope; preserve recoverable SSH and

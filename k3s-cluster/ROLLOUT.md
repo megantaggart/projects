@@ -27,6 +27,9 @@ build checks and live inventories are separate from the staged image's hashes.
 
 ## 2 Prepare shared infrastructure
 
+- [x] Rename the former mini PC to k3s-cp-01 and verify DNS and SSH after reboot.
+- [x] Retire its migrated Kodi/Bluetooth services and remove reviewed desktop/media/printing packages and orphaned dependencies.
+- [x] Enable headless boot, disable its unused standalone container runtime and block automatic sleep; preserve network, DNS, time and monitoring services.
 - [ ] Check the Dells' BIOS model, CPU, RAM, detected disks and diagnostics.
 - [ ] Review SSD/NVMe storage for the Pi voters and measure disk health/latency.
 - [ ] Reserve stable node addresses and plan resilient API and application endpoints.
@@ -88,6 +91,10 @@ not open the Pis to ordinary cluster application placement.
 
 ## Current next action
 
-Verify Bluetooth collector restart recovery, then prepare the three-server K3s
-installation. Keep sustained radio coverage, CEC and real NAS outage acceptance
-visible as outstanding checks. Both Pis retain their full voting-server role.
+Bluetooth collector restart recovery has passed. The mini PC is prepared in
+place as k3s-cp-01 and has passed a headless reboot with no failed units. No K3s
+installation has started. Next verify all voters' wired connectivity, cgroup
+memory support, stable addressing and local datastore storage before the
+three-server installation. Keep sustained radio coverage, CEC and real NAS outage
+acceptance visible as outstanding checks. Both Pis retain their full voting-server
+role; k3s-cp-01 remains eligible for applications.
