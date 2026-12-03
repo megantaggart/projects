@@ -9,22 +9,28 @@ startup and acceptance inventories stay on NAS.
 On 3 December, two read-only health dashboard replicas and replicated monitoring
 services were deployed and tested. The existing Docker dashboard is retained
 stopped, with restart disabled, after its primary URL moved to the K3s backend.
-Audiobookshelf and qBittorrent still run in Docker; their first
-verified state backups are on NAS. Neither has automatic application takeover yet.
+Audiobookshelf now runs as one K3s server after a verified controlled cross-host
+restore; its old Docker container is stopped and retained for rollback.
+The downloader now has a qBittorrent/maintenance core Pod and a separate
+browser/Tor search Pod, preserving downloads, search and automation while using
+the existing host Double VPN. Its old five-container Docker stack is stopped
+with restart disabled. Recurring NAS snapshots, actual app monitoring, a bounded
+legal transfer and a real plugin search have passed. Neither
+stateful service has automatic application takeover yet.
 Per-service Internet and recovery decisions are in
 [service-policies.json](service-policies.json).
 
 | Retained service | Placement | Initial availability model |
 | --- | --- | --- |
-| Health dashboard | Ordinary CPU nodes | Two read-only replicas verified; primary URL uses a protected single-host relay, with resilient ingress still pending |
+| Health dashboard | Ordinary CPU nodes | Two read-only replicas and resilient LAN entry accepted; original protected relay retained as a compatibility address |
 | LibreChat web/API | Ordinary CPU nodes | Start with one instance; add replicas after shared session, upload and database behaviour is verified |
 | LibreChat MongoDB | CPU nodes with suitable database storage | Preserve existing database; plan replication, backup and restore before claiming failover |
 | LibreChat Meilisearch | CPU nodes | Initially one index service with persistent state and a tested rebuild procedure |
 | Ollama | GPU worker | One GPU-backed instance; GPU outage waits for that worker unless a CPU fallback is explicitly configured and tested |
 | Books/fiction/search | CPU nodes | Move read-only web/search components first; handle PostgreSQL/vector data and each writer separately |
-| Audiobookshelf | CPU nodes | One stateful application initially; library on NAS, metadata and recovery verified before relocation |
+| Audiobookshelf | One explicitly selected NAS-capable CPU host | Live SQLite/local metadata, read-only NAS media, 15-minute NAS backups and controlled cross-host recovery verified |
 | Speech/TTS | GPU worker for GPU engines; CPU nodes for compatible engines | Queue heavy jobs; preserve checkpoints and outputs; do not assume every engine has a usable CPU fallback |
-| Download stack | CPU nodes | Move the downloader, VPN and search components as a checked group; one writer per download session |
+| Download stack | One selected NAS-capable CPU host | One qBittorrent/maintenance core, separate browser/Tor search pair, required host Double VPN, NAS snapshots and dedicated LAN address; one writer per session |
 
 Physics Learning Tree and Ink Workbook are retired. Their application containers
 and Physics startup/download jobs were stopped/disabled. NAS files and Docker
@@ -65,13 +71,31 @@ All health records, keys, source material and database snapshots remain NAS-only
 The single NAS and single GPU remain separate availability dependencies.
 
 For Audiobookshelf, serving NAS media takes priority over retaining every recent
-progress change. Its live SQLite config remains local to its server; the initial
-NAS snapshot uses SQLite's consistent online backup into memory before writing a
+progress change. Its live SQLite config remains local to its server; recurring
+NAS snapshots use SQLite's consistent online backup into memory before writing a
 standalone database and metadata archive. Metadata files copied afterwards can
 have minor differences. qBittorrent's initial NAS state snapshot copies stable
 config/torrent/resume files without stopping downloads; cross-file consistency is
-best effort and a restored session may require a file recheck. These are initial
-snapshots, not a recurring backup or completed restore/failover drill.
+best effort and a restored session may require a file recheck. Its recurring
+snapshots, bounded retention and backup alarms are installed. The accepted core
+uses a restored owner generation; original config, downloaded content and stopped
+Docker containers remain available for reviewed rollback. The unused legacy host
+URL is intentionally retired; there is no compatibility proxy.
+
+Two observers monitor actual Audiobookshelf/downloader availability separately
+from backup success. Its accepted LAN address returns API200 without authentication
+from an external LAN client, while both node-origin observers return403. A known
+external-bypass flag retains the warning until an explicit external recheck or
+policy repair; app availability also requires static-root200. No probe resets
+credentials or reads API response bodies.
+
+Audiobookshelf passed a controlled mini-PC-to-GPU restore with the former actual
+process confirmed stopped before the replacement started. Both its original URL
+and dedicated LAN address recovered; the measured exercise took 28.6 seconds and
+included failed requests during the planned interruption. Its 337-file snapshots,
+bounded retention and new-owner backup receipt passed validation. This does not
+claim uninterrupted playback or automatic takeover of an unreachable host. See
+[Audiobookshelf recovery](docs/audiobookshelf-migration.md).
 
 The health LAN preview uses a direct, fixed-upstream streaming relay with verified
 zero swap/core dumps, disabled output logs and RAM-only runtime. Do not use a plain

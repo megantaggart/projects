@@ -42,6 +42,46 @@ Build portable application images for AMD64 and ARM64 where needed, or constrain
 each application to compatible nodes. Hardware-dependent workloads also need
 matching device access and placement.
 
+## Application bundles
+
+A service normally consists of a container image and declarations for settings,
+approved credential references, storage, ports, resources, startup/readiness and
+network policy. Manage related components as one application bundle; the number
+of containers does not determine how many applications the user must manage.
+Preserve useful functionality when reorganising an existing deployment, rather
+than copying its old container boundaries or silently dropping its helpers.
+
+The agreed downloader layout separates its single-writer core from stateless
+search. qBittorrent and its maintenance sidecar share local API access. Browser
+and Tor search helpers share a separate Pod and communicate with the core through
+an internal Service. Search startup failure must not trigger rollback of a
+healthy downloader writer. Full application acceptance still requires working
+downloads, search and maintenance; a Running container is insufficient.
+
+```mermaid
+flowchart LR
+    user[LAN user] --> address[Cluster service address]
+    subgraph bundle[Downloader application bundle]
+        subgraph core[Stateful core Pod]
+            qb[qBittorrent] <--> maintenance[Maintenance]
+        end
+        subgraph search[Stateless search Pod]
+            browser[Browser helper] --> tor[Tor helper]
+        end
+        qb -->|Internal Service| browser
+    end
+    address --> qb
+    qb --> nas[NAS downloads]
+    core -. Internet .-> vpn[Required host Double VPN]
+    search -. Internet .-> vpn
+```
+
+The host VPN guard protects forwarded container traffic, so this application
+does not need a second VPN container. LAN, cluster and NAS paths remain direct.
+Expose only the intended user interface; search helpers receive narrowly scoped
+internal access. Keep the current rollout and its acceptance status in
+[the downloader guide](docs/qbittorrent-migration.md).
+
 ## Data and safe ownership
 
 Cluster-management state belongs on local disks with NAS snapshots and the K3s

@@ -34,7 +34,8 @@ build checks and live inventories are separate from the staged image's hashes.
 - [ ] Check the Dells' BIOS model, CPU, RAM, detected disks and diagnostics.
 - [x] Inventory the first Dell and prepare k3s-worker-01; verify headless reboot, DNS, SSH, time sync and memory cgroups. Full disk diagnostics remain separate.
 - [ ] Review SSD/NVMe storage for the Pi voters and measure disk health/latency.
-- [ ] Reserve stable node addresses and plan resilient API and application endpoints.
+- [x] Inspect the actual LAN/DHCP boundaries and allocate a separate service-address block outside DHCP. Install resilient L2 application addresses on wired application hosts; see [LAN ingress](LAN-INGRESS.md).
+- [ ] Reserve stable node addresses and provide a resilient external API endpoint.
 - [x] Review existing routes, DNS, ports, firewall rules and initial resource headroom; pod/service subnets do not overlap existing networks.
 - [x] Verify cgroup memory support, swap handling, time synchronisation and networking on every host.
   Both Pi kernels support memory cgroups but inherit a disabling boot argument.
@@ -94,14 +95,20 @@ not open the Pis to ordinary cluster application placement.
 ## 5 Migrate shared services gradually
 
 - [x] Establish replicated operational alarms and an independent LAN wall; see [monitoring and outbound policy](MONITORING.md). VPN, clock, K3s-process and collector receipts are covered; other adapters remain separate.
-- [ ] Connect Home Assistant and verify the physical wall display. Configuration and kiosk units are prepared only.
+- [x] Install the Home Assistant alarm package and native dashboard, preserving the original configuration on NAS and passing HA's configuration check.
+- [x] Verify a real HA feed failure produces a red link alarm, hides stale details and recovers after restoring the production target.
+- [x] Run the alarm wall on the Dell's connected HDMI display with a dedicated restricted kiosk account and automatic browser recovery. Physical USB pen input remains unverified.
+- [ ] Attach and verify the pen display's USB input, including any calibration needed.
 - [x] Roll out the [host VPN policy](VPN.md) on all five hosts, preserving direct LAN and restricted APT-update access. Failure blocks Internet and raises an alarm; recovery and endpoint rotation passed.
 - [x] Move the read-only health dashboard to two separate application hosts and cut its original URL over to K3s. Retain the stopped Docker container for rollback.
-- [x] Verify health NAS guards, authentication, read-only API, replica replacement and scoped NAS-loss recovery. The initial LAN relays remain single-host entry points; resilient ingress and a full host-loss test of the primary URL are outstanding.
-- [x] Create and verify first NAS state snapshots for Audiobookshelf and qBittorrent without interrupting their Docker services. Recurring backup and restore/takeover drills remain.
-- [ ] Design and test writer fencing and ownership recovery before moving database writers.
+- [x] Verify health NAS guards, authentication, read-only API, replica replacement and scoped NAS-loss recovery. Its dedicated LAN address passed a controlled announcer-withdrawal test; physical host loss and established-session recovery remain separate tests.
+- [x] Install consistent quarter-hour NAS state backups and bounded retention for Audiobookshelf and qBittorrent, with backup-status alarms.
+- [x] Move Audiobookshelf to K3s with one active writer and verify a controlled stopped-owner restore on the other NAS-capable host. Confirm serving and byte-range responses through its dedicated and original addresses.
+- [x] Implement controller convergence and host process checks before stateful owner handover or Docker rollback. This is explicit recovery after confirmed source shutdown, not automatic takeover of an isolated writer.
+- [x] Complete downloader replacement acceptance: restored core state, actual legal NAS transfer and cleanup, plugin search, maintenance cycle, recurring backup and dedicated LAN access. Retain all five old Docker containers stopped with restart disabled; see [downloader migration](docs/qbittorrent-migration.md).
 - [ ] Add checked Dell PCs and other machines as workers one at a time.
-- [ ] Identify the Home Assistant installation type and plan its migration separately.
+- [x] Identify the existing Home Assistant OS installation and connect operational alarms without moving its host.
+- [ ] Plan any Home Assistant host migration separately.
 - [ ] Inventory AI containers, standalone runtimes and Python environments; automate daily release checks and versioned, tested rollouts separately from OS patching.
 - [x] Record this rollout's acceptance results, rollback instructions and remaining dependencies on NAS. Continue doing so for each later migration.
 
@@ -118,10 +125,19 @@ the old container is stopped for rollback. Replicated monitoring and the alarm
 wall are live. The Bluetooth collector has a retained timeout warning, visible on
 the wall; a new genuine weigh-in must confirm radio-to-database recovery.
 
-Next provide resilient LAN entry points and DHCP reservations, connect the
-prepared Home Assistant/display integration, and perform the Audiobookshelf and
-downloader restore/takeover drills before moving their active containers. Those
-applications remain in Docker. A third health-capable host is prepared in plan;
+Dedicated LAN entry points are active for health, alarms, Audiobookshelf and the downloader.
+The health/alarm announcer-withdrawal test passed with one sampled health timeout;
+it did not power off a host. Audiobookshelf has one K3s writer and passed a
+controlled restore to another host, with consistent NAS backups. The downloader
+has a single K3s core writer and a separate stateless search pair. Its live
+download, search, maintenance and backup checks passed; the old Docker stack is
+stopped and retained for explicit rollback. Cross-host downloader restoration
+remains a separate drill, and stateful recovery still requires confirmed fencing.
+Home Assistant has the native alarm dashboard, and the Dell HDMI kiosk runs the
+independent wall. USB pen input remains a physical check.
+
+Next reserve node addresses and provide a resilient
+external API endpoint. A third health-capable host is prepared in plan;
 its scoped Dell NAS mount awaits specific credential-reuse approval. Add the
 second Dell after its hardware check. Keep sustained radio coverage, CEC,
 physical NAS interruption and TerraMaster time configuration visible as

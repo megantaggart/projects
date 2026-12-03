@@ -23,6 +23,12 @@ class KioskPlan(unittest.TestCase):
         self.assertIn("User=homelab-kiosk", service)
         self.assertIn("Restart=always", service)
         self.assertIn("PAMName=homelab-kiosk", service)
+        self.assertIn("Requires=homelab-kiosk-firewall.service", service)
+        self.assertIn("MemorySwapMax=0", service)
+        self.assertIn("user@1050.service", service)
+        slice_config=plan['files']['/etc/systemd/system/user-1050.slice.d/90-homelab-kiosk.conf']['content']
+        self.assertIn('MemoryMax=2G',slice_config)
+        self.assertIn('MemorySwapMax=0',slice_config)
         self.assertNotIn("graphical.target", service)
         self.assertNotIn("gnome", str(plan).lower())
 
@@ -32,6 +38,17 @@ class KioskPlan(unittest.TestCase):
         self.assertIn("meta skuid 1050 ip6 daddr { ::1/128 } accept", rules)
         self.assertIn("meta skuid 1050 reject", rules)
         self.assertNotIn("flush ruleset", rules)
+        unit = module.render(self.config)["files"]["/etc/systemd/system/homelab-kiosk-firewall.service"]["content"]
+        self.assertIn("--firewall", unit)
+        self.assertIn("RemainAfterExit=yes", unit)
+
+    def test_viewer_allowlist_runs_before_service_dnat_without_allowing_pod_networks(self):
+        rules = module.firewall(self.config)
+        import re
+        priority=int(re.search(r'hook output priority (-?\d+)',rules).group(1))
+        self.assertLess(priority,-110)  # before DNS redirect and kube-proxy -100
+        self.assertNotIn('10.42.',rules)
+        self.assertIn('meta skuid 1050 reject',rules)
 
     def test_private_url_has_no_credentials_or_token(self):
         for url in ["https://example.com/", "http://user:pass@alarm.home.arpa/", "http://alarm.home.arpa/?token=synthetic", "http://alarm.home.arpa/#secret", "file:///etc/passwd", "http://8.8.8.8/"]:
@@ -50,6 +67,8 @@ class KioskPlan(unittest.TestCase):
         self.assertIn("/snap/bin/firefox", arguments)
         self.assertEqual(arguments[-1], self.config["url"])
         self.assertNotIn("--no-sandbox", arguments)
+        self.assertNotIn("/usr/bin/dbus-run-session", arguments)
+        self.assertIn("dbus-user-session", module.render(self.config)["required_packages"])
 
     def test_root_and_public_firewall_exemptions_are_rejected(self):
         for patch in [{"uid": 0}, {"user": "root"}, {"user": "unsafe\nUser=root"}, {"allowed_networks": ["0.0.0.0/0"]}, {"allowed_networks": []}]:

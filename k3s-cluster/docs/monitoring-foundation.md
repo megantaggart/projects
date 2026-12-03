@@ -3,8 +3,8 @@
 This generic source contains no live addresses, credentials or medical records.
 The initial internal services and two host exporters were deployed on 3 December
 2026. Private targets, digest pins and actual acceptance results are retained on
-NAS under `review/infrastructure/monitoring`. Home Assistant integration is not
-configured.
+NAS under `review/infrastructure/monitoring`. The local Home Assistant pull
+integration and native dashboard are now installed and tested separately below.
 
 The initial deployment uses official Prometheus 3.16.0 and Alertmanager 0.35.1
 images, verified and pinned by registry digest. All four pods became Ready with
@@ -28,14 +28,23 @@ enabling UFW. No VPN routing/firewall tables were changed by monitoring work.
 ## Read-only alarm wall
 
 The separate [alarm wall](../alarm-wall/README.md) now has two Ready application
-replicas on distinct hosts. Its supervised LAN view uses port 19091, while the
-Prometheus view uses port 19090. Both bind only the inspected private host
-address. Neither entry point is yet a redundant virtual address. The wall has
+replicas on distinct hosts. Its wall LAN virtual address uses port 19091 and has
+passed serving-host failover acceptance. The original supervised host-bound wall
+view remains available separately; the Prometheus administration view still uses
+a supervised private host bind on port 19090. The wall has
 critical/warning/unknown counts, source freshness, large filter/detail controls
 and an explicit disconnected state. It exposes no mutation or arbitrary proxy
-route. Home Assistant integration and physical kiosk setup remain separate.
-An [HA REST-pull package and native cards](home-assistant-alarms.md) are prepared
-on NAS for review; no HA access or installation has been attempted.
+route. The [HA REST-pull package and native cards](home-assistant-alarms.md) are
+installed. HA configuration validation, six live entities, a native dashboard
+and an unavailable/recovery test passed. The independent Dell kiosk is installed;
+physical pen input remains a separate acceptance check.
+
+The wall's LAN ingress policy also accepts only the reviewed individual node
+CNI/Flannel interface /32 addresses needed for node-origin service translation.
+The wider pod subnet is not permitted. TCP-header and policy-counter evidence
+identified the missing translated sources before these scoped additions. Both
+independent observers now check the redundant health and wall addresses; all
+twelve checks passed after sixteen repeated operational frontend requests.
 
 ## Collector operational warning
 
@@ -128,8 +137,13 @@ reuse an old healthy state.
 and Chrony synchronisation. `tools/monitoring_node.py` installs it and the
 unprivileged exporter with hardened systemd units on an inspected node. It does
 not modify the VPN, read application databases or probe NAS health records.
-Backups, update completion, application endpoints and additional device collectors
-still need explicit adapters that expose only operational booleans/timestamps.
+Two voting hosts now run [continuous API, node, quorum and fixed frontend
+checks](availability-checks.md). The downloader and active Audiobookshelf owner's
+recurring backups supply monitored freshness/health receipts. Only the active
+owner's backup is attached; a future owner handover must move that source rather
+than treating an inactive-host skip as success. Other backup types, update
+completion, further application endpoints and device collectors still need
+explicit adapters exposing only operational booleans/timestamps.
 Pi03's scale collector adapter is described above. A successful import
 must not export a weight or lab value.
 Do not configure a missing adapter as green or mark an absent measurement as a
@@ -156,21 +170,22 @@ the inspected private host address; writable Prometheus admin/lifecycle APIs
 remain disabled. This entry point depends on that host and is not a redundant
 LAN address. Alertmanager's writable administrative UI remains internal.
 Broader access to administrative interfaces requires authenticated ingress and a
-matching network policy. The read-only wall and prepared HA REST pull do not
+matching network policy. The read-only wall and installed HA REST pull do not
 expose Alertmanager's mutation interface.
 
-The initial rules cover exporter loss, stale or failed operational receipts, VPN
+The rules cover exporter loss, stale or failed operational receipts, VPN
 outage/guard failure/direct fallback, optional node-exporter loss, low memory and
-low local disk space. They also produce a monitoring heartbeat. Cluster Ready,
-quorum, app endpoint, backup and update coverage is not claimed merely by
-deploying these components: install and test their source adapters first.
+low local disk space. They also produce a monitoring heartbeat. Fresh observations
+from independent API/quorum observers are combined without accepting stale
+healthy state. Coverage beyond the installed adapters is not implied by an empty
+alarm list.
 
 This foundation intentionally has no dependency on NAS for live alert evaluation.
 Prometheus keeps six hours of transient history. Alertmanager silences and
 notification state are also transient; active rules repopulate alarms following
-restart. No persistent alarm history, external notification receiver or Home
-Assistant bridge is configured yet. A wall view must treat a stale bridge
-heartbeat as unavailable, not healthy.
+restart. No persistent alarm history or external notification receiver is
+configured. Home Assistant independently pulls the read-only wall every fifteen
+seconds and marks failed or stale responses as a critical connection problem.
 
 ## Acceptance before claiming readiness
 
@@ -180,8 +195,8 @@ heartbeat as unavailable, not healthy.
    adapters. An empty alarm list must not be described as complete coverage.
 3. Inject synthetic failure, malformed/stale receipts, blocked VPN and recovery.
 4. Stop one monitoring host and verify rule evaluation plus alarm visibility.
-5. Review/install the prepared Home Assistant local package through authorised
-   management access and verify its freshness alarm. The current wall has no
+5. Recheck the installed Home Assistant package's freshness alarm after relevant
+   changes. Its live unavailable/recovery test passed. The current wall has no
    acknowledgement control; any future acknowledgement must remain distinct
    from resolution.
 

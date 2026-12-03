@@ -24,8 +24,11 @@ Updates replace one replica at a time; they cannot surge onto the two occupied
 hosts because replica anti-affinity is required.
 
 The initial deployment is on the two hosts with existing guarded NAS access. Its
-LAN endpoint uses a supervised port-forward bound to the inspected private host
-address on port 19091. This entry point is not yet a redundant virtual address.
+original LAN endpoint uses a supervised port-forward bound to the inspected
+private host address on port 19091. A separate LAN virtual address is now live
+and passed serving-host failover acceptance. Continuous observers check that
+redundant address. Its scoped policy includes the inspected individual node
+CNI/Flannel interface /32 addresses required for translated node-origin traffic.
 Private image pins, build manifests, actual addresses and acceptance results are
 on NAS in `review/infrastructure/monitoring/alarm-wall-*`.
 
@@ -40,7 +43,9 @@ and execution of the actual JavaScript using a synthetic DOM to check stale,
 disconnect, recovery, critical and inconsistent-backend behaviour. Live acceptance
 checks HTTP responses, replica readiness/spread and the served JavaScript hash.
 Physical pen input and visual browser QA remain separate checks.
-No physical kiosk/autostart browser configuration was installed by this work.
-The prepared HA package also remains uninstalled. See
+The independent Dell kiosk and native HA alarm dashboard are now installed.
+HA configuration validation and a live unavailable/recovery test passed; see
+[HA acceptance](../docs/home-assistant-alarms.md). Physical pen input remains a
+separate check. See
 [coverage and pending adapters](../MONITORING.md) before treating an empty alarm
 list as complete system coverage.

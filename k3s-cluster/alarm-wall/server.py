@@ -32,9 +32,18 @@ TITLES = {
     'HomelabNodeExporterMissing': 'Host performance monitoring unavailable',
     'HomelabLowMemory': 'Available memory is low',
     'HomelabLocalDiskSpaceLow': 'Local disk space is low',
+    'HomelabHealthFrontendUnconfirmed': 'Health dashboard is unavailable',
+    'HomelabAlarmFrontendUnconfirmed': 'Alarm wall is unavailable',
+    'HomelabAudiobookshelfFrontendUnconfirmed': 'Audiobookshelf is unavailable',
+    'HomelabDownloaderFrontendUnconfirmed': 'Downloader is unavailable',
+    'HomelabDownloaderAuthenticationDisabled': 'Downloader API allows unauthenticated LAN access',
 }
 SOURCE_NAMES = {'vpn': 'VPN', 'clock': 'Clock synchronisation', 'cluster_service': 'Cluster service',
-                'updates': 'System updates', 'backup': 'Backup', 'collector': 'Device collector'}
+                'updates': 'System updates', 'backup': 'Backup', 'collector': 'Device collector',
+                'frontend_health': 'Health dashboard', 'frontend_alarms': 'Alarm wall',
+                'frontend_audiobookshelf': 'Audiobookshelf', 'frontend_qbittorrent': 'Downloader',
+                'qbittorrent_authentication': 'Downloader API authentication',
+                'qbittorrent_backup': 'Downloader backup', 'audiobookshelf_backup': 'Audiobookshelf backup'}
 
 
 def label(value, maximum=96):
@@ -132,7 +141,7 @@ def summary(data, now):
             'sources': {'fresh': fresh_count, 'total': len(sources)},
             'targets': {'up': targets_ok, 'total': len(targets)},
             'hosts': sorted({node for node, _ in sources}),
-            'coverage_note': 'Initial host, VPN and clock coverage. Backup, update and collector checks are being connected. Home Assistant is not connected yet.'}
+            'coverage_note': 'Hosts, VPN, clock, cluster/quorum, selected frontends and backups are monitored. Home Assistant reads this status. General NAS, update/reboot and further service checks remain pending.'}
 
 
 class State:

@@ -33,6 +33,19 @@ Split DNS resolves the local home domain through LAN DNS and public names throug
 Nord DNS over the VPN. Preserve unrelated Docker/K3s/firewall tables and enforce
 Kubernetes NetworkPolicy before any tunnel forwarding permission.
 
+K3s on every current node and the GPU host's Docker engine have explicit systemd
+`Requires` and `After` dependencies on the guard. This holds workload startup if
+guard initialization fails; merely ordering the guard before networking does
+not propagate that failure. The guard does not require an established Internet
+tunnel to permit LAN operation. These drop-ins were applied with running process
+identities unchanged, without restarting the engines or control plane.
+
+`tools/workload_vpn_gate.py` applies this step to inspected active K3s/Docker
+units. It saves the original drop-ins on NAS before writing, verifies the unit
+dependency graph and confirms the processes did not restart. Apply the same gate
+before enabling ordinary workloads on a newly joined host. This dependency
+check is not a deliberate guard-failure reboot test.
+
 The update namespace has its own LAN resolver, direct routing and restricted
 HTTP(S) egress. Native daily APT units use it. Manual OS maintenance uses
 `sudo homelab-update apt-get ...`. APT package operations still affect the real

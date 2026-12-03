@@ -1,4 +1,4 @@
-"""Stage a minimal Cage/Firefox alarm-wall kiosk; never install or enable it.
+"""Render or run a minimal Cage/Firefox alarm-wall kiosk.
 
 The installer/controller must review rendered files, create the dedicated locked
 user, back up existing files on NAS, install the viewer UID firewall, and validate
@@ -65,7 +65,9 @@ def firewall(config: dict) -> str:
     return (
         "table inet homelab_kiosk {\n"
         " chain output {\n"
-        "  type filter hook output priority -5; policy accept;\n"
+        # Classify the original LAN/VIP destination before kube-proxy DNAT
+        # (-100) and the host DNS redirect (-110). Later VPN/CNI rules still run.
+        "  type filter hook output priority -120; policy accept;\n"
         f"  meta skuid {uid} ip daddr {{ {', '.join(ipv4)} }} accept\n"
         f"  meta skuid {uid} ip6 daddr {{ {', '.join(ipv6)} }} accept\n"
         f"  meta skuid {uid} reject\n"
@@ -78,8 +80,9 @@ def render(config: dict) -> dict:
     user = config["user"]
     service = f"""[Unit]
 Description=Local alarm wall display
-After=systemd-user-sessions.service systemd-logind.service dbus.socket network-online.target
-Wants=systemd-logind.service dbus.socket network-online.target
+After=systemd-user-sessions.service systemd-logind.service dbus.socket network-online.target homelab-kiosk-firewall.service user@{config['uid']}.service
+Requires=homelab-kiosk-firewall.service
+Wants=systemd-logind.service dbus.socket network-online.target user@{config['uid']}.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service
 ConditionPathExists=/dev/tty0
@@ -113,15 +116,19 @@ Nice=10
 OOMScoreAdjust=500
 MemoryHigh=512M
 MemoryMax=768M
+MemorySwapMax=0
 TasksMax=512
 LimitCORE=0
+RuntimeDirectory=homelab-kiosk
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=restart
 
 [Install]
 WantedBy=multi-user.target
 """
     return {
         "state": "prepared-only-not-installed",
-        "required_packages": ["cage", "libpam-systemd", "dbus-daemon", "libgl1-mesa-dri", "snapd"],
+        "required_packages": ["cage", "libpam-systemd", "dbus-daemon", "dbus-user-session", "libgl1-mesa-dri", "snapd"],
         "browser": "Existing official Firefox snap; install only if absent after review",
         "user": {"name": user, "uid": config["uid"], "home": "/home/" + user, "password_locked": True, "shell": "/usr/sbin/nologin", "sudo_access": False},
         "files": {
@@ -129,6 +136,29 @@ WantedBy=multi-user.target
             "/etc/systemd/system/homelab-kiosk.service": {"mode": "0644", "owner": "root:root", "content": service},
             "/etc/pam.d/homelab-kiosk": {"mode": "0644", "owner": "root:root", "content": "auth required pam_deny.so\naccount required pam_unix.so\nsession required pam_unix.so\nsession required pam_systemd.so\n"},
             "/etc/homelab-kiosk/uid-firewall.nft": {"mode": "0640", "owner": "root:root", "content": firewall(config)},
+            f"/etc/systemd/system/user-{config['uid']}.slice.d/90-homelab-kiosk.conf": {"mode": "0644", "owner": "root:root", "content": """[Slice]
+# Snap moves browser processes into this dedicated user's app scopes.
+MemoryHigh=1G
+MemoryMax=2G
+MemorySwapMax=0
+TasksMax=1024
+"""},
+            "/etc/systemd/system/homelab-kiosk-firewall.service": {"mode": "0644", "owner": "root:root", "content": """[Unit]
+Description=Restrict the local alarm viewer to its LAN
+After=network-online.target nftables.service homelab-vpn-guard.service
+Before=homelab-kiosk.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/homelab-kiosk.py --firewall
+RemainAfterExit=yes
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target
+"""},
         },
         "launcher_source": "Copy this reviewed kiosk_node.py to /usr/local/libexec/homelab-kiosk.py (root:root 0755)",
         "enablement": "Parent review required; no account creation, package installation, autologin or service enablement was performed",
@@ -138,7 +168,7 @@ WantedBy=multi-user.target
 def browser_argv(config: dict) -> list[str]:
     config = validate(config)
     profile = "/home/" + config["user"] + "/snap/firefox/common/alarm-wall-profile"
-    return ["/usr/bin/dbus-run-session", "--", "/usr/bin/cage", "--", "/snap/bin/firefox", "--no-remote", "--profile", profile, "--kiosk", "--private-window", config["url"]]
+    return ["/usr/bin/cage", "--", "/snap/bin/firefox", "--no-remote", "--profile", profile, "--kiosk", "--private-window", config["url"]]
 
 
 def backend_available(url: str) -> bool:
@@ -148,6 +178,20 @@ def backend_available(url: str) -> bool:
             return 200 <= response.status < 400
     except (OSError, urllib.error.URLError):
         return False
+
+
+def apply_firewall() -> None:
+    if os.geteuid() != 0:
+        raise RuntimeError("The viewer firewall requires root")
+    source = Path("/etc/homelab-kiosk/settings.json")
+    info = source.stat()
+    if source.is_symlink() or info.st_uid != 0 or info.st_mode & 0o027:
+        raise RuntimeError("Viewer settings must be root-owned and protected")
+    config = validate(json.loads(source.read_text()))
+    exists = subprocess.run(["nft", "list", "table", "inet", "homelab_kiosk"], capture_output=True).returncode == 0
+    rules = ("delete table inet homelab_kiosk\n" if exists else "") + firewall(config)
+    for args in (["nft", "--check", "-f", "-"], ["nft", "-f", "-"]):
+        subprocess.run(args, input=rules, text=True, check=True, capture_output=True)
 
 
 def launch() -> int:
@@ -175,6 +219,10 @@ def launch() -> int:
         'user_pref("toolkit.telemetry.enabled", false);\n'
     )
     os.environ["XDG_RUNTIME_DIR"] = str(runtime)
+    bus = runtime / "bus"
+    if not bus.is_socket():
+        raise RuntimeError("The logind user bus is required for Firefox snap scopes")
+    os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(bus)
     was_available = backend_available(config["url"])
     child = subprocess.Popen(browser_argv(config))
     try:
@@ -198,6 +246,9 @@ def launch() -> int:
 
 
 def main() -> None:
+    if sys.argv[1:] == ["--firewall"]:
+        apply_firewall()
+        return
     if sys.argv[1:] == ["--launch"]:
         raise SystemExit(launch())
     if sys.argv[1:]:

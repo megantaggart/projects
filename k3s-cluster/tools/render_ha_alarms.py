@@ -110,7 +110,7 @@ def render(settings):
         {'type': 'grid', 'columns': 3, 'square': False, 'cards': tiles},
         {'type': 'markdown', 'title': 'Active problems', 'content': problems_content},
         {'type': 'entities', 'entities': [link, 'sensor.' + prefix + '_monitoring_age']},
-        {'type': 'button', 'name': 'Open full alarm wall', 'icon': 'mdi:monitor-dashboard',
+        {'type': 'button', 'name': 'Open full alarm wall', 'icon': 'mdi:monitor-dashboard', 'icon_height': '40px',
          'tap_action': {'action': 'url', 'url_path': base}},
     ]}
     snippet = 'homeassistant:\n  packages:\n    ' + prefix + '_alarms: !include packages/' + prefix + '_alarms.yaml\n'

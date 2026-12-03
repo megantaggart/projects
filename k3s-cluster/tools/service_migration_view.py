@@ -14,6 +14,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -236,6 +237,13 @@ def firewall_rules(config, exists=False):
     )
 
 
+def native_firewall_args(config):
+    """An nft accept cannot bypass a later native UFW INPUT deny."""
+    config = validate(config)
+    return ["ufw", "allow", "from", config["lan_cidr"], "to", config["bind_ip"],
+            "port", str(config["port"]), "proto", "tcp"]
+
+
 def load_settings():
     settings = Path("/etc/homelab-health-view.json")
     if settings.stat().st_uid != 0 or settings.stat().st_mode & 0o022:
@@ -265,6 +273,11 @@ def main():
         rules = firewall_rules(config, exists)
         for args in (["nft", "--check", "-f", "-"], ["nft", "-f", "-"]):
             subprocess.run(args, input=rules, text=True, capture_output=True, check=True)
+        # Persist the exact LAN/address/port rule without enabling or disabling
+        # UFW. The rule is recorded in UFW's persistent configuration for
+        # subsequent reloads and reboots.
+        if shutil.which("ufw") is not None:
+            subprocess.run(native_firewall_args(config), text=True, capture_output=True, check=True)
         return
     if sys.argv[1:]:
         raise RuntimeError("Unsupported health-view mode")

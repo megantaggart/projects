@@ -8,8 +8,11 @@ The 3 December rollout adds [required double VPN](VPN.md),
 [service-specific recovery policies](service-policies.json). The alarm wall and
 read-only health dashboard now run with replicas on distinct application hosts.
 The original health URL now forwards to K3s; its old Docker container is stopped
-and retained for rollback. Initial LAN entry points still depend on individual
-hosts; resilient ingress and Home Assistant integration are separate tasks.
+and retained for rollback. Dedicated [LAN service addresses](LAN-INGRESS.md) now
+move between wired application hosts. Health and Audiobookshelf retain their
+original addresses for compatibility.
+Home Assistant has a native alarm dashboard. A restricted Dell kiosk displays
+the independent wall over HDMI and automatically recovers its browser session.
 Private URLs, manifests and acceptance records remain on NAS.
 
 ## Agreed roles
@@ -43,10 +46,16 @@ while adding worker machines. See [K3s embedded etcd HA](https://docs.k3s.io/dat
 
 As of 3 December 2026, **K3s v1.37.2+k3s1 is running on five Ready nodes**:
 three full embedded-etcd/control-plane servers, the Dell worker and the GPU worker.
-The second Dell still needs hardware checks. Retained applications other than
-the read-only health dashboard remain in Docker until their individual migrations
-pass acceptance. Audiobookshelf and qBittorrent have initial verified NAS state
-snapshots; recurring application backups and restore/takeover drills remain.
+The second Dell still needs hardware checks. The read-only health dashboard,
+Audiobookshelf and downloader now run in K3s. Audiobookshelf has passed a
+controlled stopped-owner restore on the other NAS-capable host; it has one
+active writer, consistent quarter-hour NAS backups and bounded retention.
+The downloader has one active
+core writer and a separate stateless browser/Tor search pair. A bounded legal
+transfer to NAS, an actual plugin search and a normal maintenance cycle passed.
+See [its recovery guide](docs/qbittorrent-migration.md) for the exact acceptance
+and controlled recovery limits. Other retained applications remain in Docker
+until their individual migrations pass acceptance.
 
 All five hosts have passed required Double VPN acceptance with direct LAN access,
 restricted direct APT updates and no ordinary Internet fallback. Replicated
@@ -73,8 +82,9 @@ results were retained on NAS.
 Scheduled NAS backups include the matching server token. A real isolated
 snapshot/bootstrap restore passed with the live cluster protected by separate
 networking and filesystem paths. Private node configurations are also backed up
-on NAS. The expanded cluster test suite passes 148 synthetic checks; separate
-health and browser-script tests cover the dashboard and alarm wall.
+on NAS. Synthetic checks cover rendered deployments, ownership fencing, backup
+and restore guards, network policy and monitoring. Separate health and
+browser-script tests cover the dashboard and alarm wall.
 
 The pinned NVIDIA device plugin advertises one GPU, and a Kubernetes pod passed
 an NVIDIA device-access test. Existing Docker GPU workloads remain outside K3s
@@ -88,8 +98,10 @@ See [K3s requirements](https://docs.k3s.io/installation/requirements).
 
 Registration currently uses the initial server's DNS name. Joined workers learn
 all server endpoints and have passed alternate-server reconnection testing.
-DHCP reservations and a resilient external API/application entry point remain
-separate infrastructure tasks; fresh installations need a live bootstrap address.
+DHCP reservations and a resilient external API entry point remain separate
+infrastructure tasks; fresh installations need a live bootstrap address.
+Dedicated application addresses now use L2 announcement on wired hosts; see
+[the controlled withdrawal test and its limits](docs/lan-ingress-acceptance.md).
 
 ## Storage and records
 

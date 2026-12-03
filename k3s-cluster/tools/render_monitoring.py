@@ -47,10 +47,30 @@ def rules():
     def rule(name, expr, severity, summary, duration="2m"):
         return {"alert": name, "expr": expr, "for": duration,
                 "labels": {"severity": severity}, "annotations": {"summary": summary}}
+    def observed(source):
+        return ('(homelab_status_source_healthy{source="' + source + '"} and on(instance, source) '
+                '(homelab_status_source_fresh{source="' + source + '"} == 1))')
+    def none_healthy(source):
+        values = observed(source)
+        return '(max(' + values + ') == 0) or absent(' + values + ')'
+    def any_degraded(source):
+        values = observed(source)
+        return '(min(' + values + ') == 0) or absent(' + values + ')'
+    core_observers = '(homelab_status_source_healthy{source=~"cluster_api|cluster_quorum"} and on(instance, source) (homelab_status_source_fresh == 1))'
     return {"groups": [{"name": "homelab-operational", "rules": [
         rule("HomelabStatusExporterMissing", 'up{job="homelab-status"} == 0', "critical", "Operational monitoring is unreachable on {{ $labels.node }}"),
         rule("HomelabStatusStale", 'homelab_status_source_fresh == 0', "warning", "{{ $labels.source }} status is missing or stale on {{ $labels.node }}"),
-        rule("HomelabSourceUnhealthy", '(homelab_status_source_healthy{source!="vpn"} == 0) and on(instance, source) (homelab_status_source_fresh == 1)', "warning", "{{ $labels.source }} reports failure on {{ $labels.node }}", "1m"),
+        rule("HomelabSourceUnhealthy", '(homelab_status_source_healthy{source!~"vpn|cluster_api|cluster_nodes|cluster_quorum|cluster_voters|qbittorrent_authentication"} == 0) and on(instance, source) (homelab_status_source_fresh == 1)', "warning", "{{ $labels.source }} reports failure on {{ $labels.node }}", "1m"),
+        rule("HomelabHealthFrontendUnconfirmed", none_healthy('frontend_health'), "critical", "No fresh healthy observer confirms the health dashboard", "1m"),
+        rule("HomelabAlarmFrontendUnconfirmed", none_healthy('frontend_alarms'), "critical", "No fresh healthy observer confirms the alarm wall", "1m"),
+        rule("HomelabAudiobookshelfFrontendUnconfirmed", none_healthy('frontend_audiobookshelf'), "critical", "No fresh healthy observer confirms Audiobookshelf", "1m"),
+        rule("HomelabDownloaderFrontendUnconfirmed", none_healthy('frontend_qbittorrent'), "critical", "No fresh healthy observer confirms the downloader", "1m"),
+        rule("HomelabDownloaderAuthenticationDisabled", 'min((' + observed('qbittorrent_authentication') + ' == 0) and on(instance) (' + observed('frontend_qbittorrent') + ' == 1)) == 0', "warning", "Downloader API allows unauthenticated LAN access", "1m"),
+        rule("HomelabClusterAPIUnconfirmed", none_healthy('cluster_api'), "critical", "No fresh healthy cluster API observer is reporting", "1m"),
+        rule("HomelabClusterQuorumUnconfirmed", none_healthy('cluster_quorum'), "critical", "No fresh observer confirms a linearizable datastore read", "1m"),
+        rule("HomelabClusterNodesDegraded", any_degraded('cluster_nodes'), "warning", "Cluster node readiness or expected membership is degraded", "1m"),
+        rule("HomelabClusterVotersDegraded", any_degraded('cluster_voters'), "warning", "Control-plane voter membership or failure margin is degraded", "1m"),
+        rule("HomelabClusterObserverDegraded", '(min by(source) (' + core_observers + ') == 0) and on(source) (max by(source) (' + core_observers + ') == 1)', "warning", "An observer reports a degraded {{ $labels.source }} check while another remains healthy", "2m"),
         rule("HomelabVPNUnavailable", '(homelab_vpn_connected == 0) and on(instance, source) (homelab_status_source_fresh == 1)', "warning", "VPN unavailable on {{ $labels.node }}; required Internet traffic should be blocked", "30s"),
         rule("HomelabVPNGuardMissing", '(homelab_vpn_guard_enforced == 0) and on(instance, source) (homelab_status_source_fresh == 1)', "critical", "VPN egress guard is not confirmed on {{ $labels.node }}", "0s"),
         rule("HomelabVPNDirectFallback", '(homelab_vpn_direct_fallback == 1) and on(instance, source) (homelab_status_source_fresh == 1)', "critical", "Unexpected direct Internet fallback on {{ $labels.node }}", "0s"),
@@ -93,8 +113,8 @@ def render(settings):
         "global": {"resolve_timeout": "3m"},
         "route": {"receiver": "local-ui", "group_by": ["alertname", "node"], "group_wait": "15s", "group_interval": "2m", "repeat_interval": "4h",
                   "routes": [{"matchers": ['alertname="HomelabMonitoringHeartbeat"'], "receiver": "local-ui"}]},
-        # HA delivery is intentionally not pretended: receivers have no remote URL
-        # until an authenticated HA bridge and watchdog have been configured.
+        # Home Assistant pulls the read-only wall; no HA token or remote push
+        # receiver is stored in Alertmanager.
         "receivers": [{"name": "local-ui"}],
         "inhibit_rules": [{"source_matchers": ['alertname="HomelabStatusExporterMissing"'],
                            "target_matchers": ['alertname=~"HomelabStatusStale|HomelabSourceUnhealthy|HomelabVPN.*"'], "equal": ["node"]}],

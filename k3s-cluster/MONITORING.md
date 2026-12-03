@@ -53,41 +53,63 @@ state, with missing producers shown as unknown. The wall application has two
 read-only replicas, large controls and client-side stale/disconnect protection.
 See [implementation and limits](docs/monitoring-foundation.md).
 
-A local REST-pull Home Assistant package and native dashboard cards are prepared
-on NAS; installation remains pending authorised HA management access and its own
-configuration checks. They need no HA API token, cloud service, MQTT or HACS.
-The wall page is already available independently of Home Assistant. Physical
-kiosk installation and pen/display verification remain pending.
+A local REST-pull Home Assistant package and native Cluster alarms dashboard are
+installed. Configuration validation and a live unavailable/recovery test passed;
+see [HA acceptance](docs/home-assistant-alarms.md). They need no HA API token,
+cloud service, MQTT or HACS. The wall remains available independently of HA.
+The Dell kiosk is installed; physical pen input remains a separate check.
 
 ## Current coverage and limits
 
 Connected sources are required-VPN state, systemd cluster-service state and Chrony
 synchronisation on all five hosts, plus Pi03's read-only collector status adapter.
-The existing cp01 node exporter supplies its local memory/disk checks. The final
-check on 3 December had two Ready replicas each of the wall, Prometheus and
-Alertmanager on distinct hosts, seven healthy scrape targets and 16 fresh source
-receipts. The wall was amber with one retained collector warning; it was not an
-all-clear and no collector warning was manually cleared.
+Two voting hosts independently check API readiness, the expected Ready node and
+voter roster, a local etcd linearizable read, and the operational health and alarm
+frontends, Audiobookshelf and the downloader. Downloader authentication policy
+is checked separately from endpoint availability. Availability requires HTTP 200
+from the same origin's static root as well as a responding version API; Host
+validation failures cannot become false healthy status. A working frontend with
+an unauthenticated API produces a distinct policy warning. A confirmed external
+LAN bypass stays flagged when node-origin traffic receives a denial; clearing
+that known fault requires a new external LAN check.
+Recurring downloader and active Audiobookshelf-owner backups also
+publish monitored receipts.
+See [continuous availability checks](docs/availability-checks.md).
+
+The existing cp01 node exporter supplies its local memory/disk checks. The
+expanded check on 3 December had two Ready replicas each of the wall, Prometheus
+and Alertmanager on distinct hosts, seven healthy scrape targets and 30 fresh
+source receipts. The wall was amber with one retained collector warning; it was
+not an all-clear and no collector warning was manually cleared. Later service
+backup adapters and their current owners are recorded in private NAS acceptance
+records.
+
+The final expanded checkpoint had 36 of 36 fresh receipts and seven healthy
+scrapes, with two Ready replicas each of the wall, Prometheus and Alertmanager.
+Both the standalone wall and native HA panel showed two real warnings: the
+retained collector fault and the downloader's existing unauthenticated LAN API.
+There were no critical or unknown alarms at that checkpoint. This is current
+adapter coverage, not proof that every desired alarm below is implemented.
 
 The following shared-wall adapters are still pending:
 
-- Kubernetes NodeReady, voter membership and quorum risk; a running systemd unit
-  does not prove API readiness or quorum.
 - General NAS availability, mount health and I/O checks. The collector's status
   read can detect its own missing NAS input, not complete NAS health.
-- Backup age/failure and restore verification, update completion/failure, pending
-  reboots, temperature and GPS-source versus Internet-fallback selection.
-- Application endpoint checks for media, downloads, chat and AI, and additional
+- Backup types without an installed producer and ongoing restore verification;
+  update completion/failure, pending reboots, temperature and GPS-source versus
+  Internet-fallback selection.
+- Application endpoint checks for chat and AI, and additional
   device collectors. Existing application readiness checks and one-off acceptance
   requests do not establish continuous shared alarm coverage.
-- HA installation, external notifications and an independent monitoring watchdog.
+- External notifications and an independent monitoring watchdog.
 
 The read-only wall has no acknowledgement or silence control. Its private LAN
-entry point still depends on one host; distributed application replicas do not
-yet provide a redundant LAN address. Alarm history and silences use transient
-storage, as described in the implementation notes.
+virtual address now survives the tested serving-host outage; see
+[LAN ingress acceptance](docs/lan-ingress-acceptance.md). The original host-bound
+view remains a separate bridge. Alarm history and silences use transient storage,
+as described in the implementation notes.
 
-The wall view should show an overall green/amber/red state, critical/warning
+The wall view shows an overall green/amber/red state, critical/warning
 counts, active problems with source and age, and monitoring freshness. Unknown or
 stale telemetry must never produce a healthy state. Acknowledgement records that
 a problem has been seen; it must not remove the active fault. Group dependent
@@ -104,14 +126,15 @@ same failed LAN; independent notification paths are a separate decision.
 Initial discovery found a responding HA web interface with an authenticated API,
 one existing node exporter and no central monitoring stack on the two inspected
 hosts. Prometheus, Alertmanager and the independent alarm wall were then deployed.
-No Home Assistant credentials have been retrieved or changes made.
+The user later supplied an authenticated HA session. The local alarm package and
+native dashboard were installed without retrieving an API token or modifying
+existing packages. A temporary failure of only that package's pull target proved
+the critical monitoring-link alarm and its recovery.
 
-Next obtain authorised HA management access to review/install the prepared local
-package, and connect the remaining application/storage/recovery/maintenance
-adapters.
+Next connect the remaining application/storage/recovery/maintenance adapters.
 Do not claim those checks exist merely because their alarm categories are listed.
 VPN, stale-source, disconnect and recovery states have synthetic tests; physical
-display/pen verification and Home Assistant acknowledgement remain separate.
+pen verification and Home Assistant acknowledgement remain separate.
 
 References: [Alertmanager](https://prometheus.io/docs/alerting/latest/alertmanager/)
 and [Home Assistant REST command responses](https://www.home-assistant.io/integrations/rest_command/).
