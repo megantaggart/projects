@@ -162,6 +162,81 @@ class StorageTests(unittest.TestCase):
                 self.assertTrue(resolve.call_args.kwargs["strict"])
 
 
+class ScopedReadonlyStorageTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="health-monitor-readonly-test-")
+        self.addCleanup(temporary.cleanup)
+        self.parent = Path(temporary.name).resolve() / "Health"
+        self.data = self.parent / "health-monitor"
+        self.data.mkdir(parents=True)
+        environment = mock.patch.dict(os.environ, {
+            "HEALTHDB_NAS_ROOT": str(self.parent),
+            "HEALTHDB_READONLY_DATA_ROOT": str(self.data),
+        })
+        environment.start(); self.addCleanup(environment.stop)
+        network = mock.patch.object(storage, "_is_network_filesystem", return_value=True)
+        self.network = network.start(); self.addCleanup(network.stop)
+        statvfs = mock.patch.object(storage.os, "statvfs", create=True,
+                                  return_value=mock.Mock(f_flag=getattr(os, "ST_RDONLY", 1)))
+        self.statvfs = statvfs.start(); self.addCleanup(statvfs.stop)
+
+    def test_scope_works_without_parent_network_mount_and_stays_confined(self):
+        self.network.side_effect = lambda path: path.is_relative_to(self.data)
+        self.assertEqual(storage.data_root(), self.data)
+        self.assertEqual(storage.default_database(), self.data / "health.sqlite3")
+        with self.assertRaises(storage.StorageError):
+            storage.require_nas_path(self.parent / "Archive" / "outside.csv")
+        with self.assertRaises(storage.StorageError):
+            storage.require_nas_source(self.data / "source.csv")
+
+    def test_existing_local_or_writable_root_rejected_without_fallback(self):
+        self.network.return_value = False
+        with self.assertRaises(storage.StorageError): storage.data_root()
+        self.network.return_value = True
+        self.statvfs.return_value.f_flag = 0
+        with self.assertRaisesRegex(storage.StorageError, "read-only"): storage.data_root()
+        self.assertEqual(list(self.data.iterdir()), [])
+
+    def test_missing_empty_relative_or_unnormalized_scope_never_created(self):
+        for value in ("", " ", "relative", str(self.data / ".." / "health-monitor"), str(self.data / "missing")):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"HEALTHDB_READONLY_DATA_ROOT": value}):
+                with self.assertRaises(storage.StorageError): storage.data_root()
+        self.assertEqual(list(self.data.iterdir()), [])
+
+    def test_nested_local_or_writable_network_mount_is_rejected(self):
+        candidate = self.data / "nested" / "database.sqlite3"
+        self.network.side_effect = lambda path: path != candidate
+        with self.assertRaisesRegex(storage.StorageError, "network filesystem"):
+            storage.require_nas_path(candidate)
+        self.network.side_effect = None
+        self.network.return_value = True
+        self.statvfs.side_effect = lambda path: mock.Mock(f_flag=0 if path == candidate else getattr(os, "ST_RDONLY", 1))
+        with self.assertRaisesRegex(storage.StorageError, "read-only"):
+            storage.require_nas_path(candidate)
+
+    def test_scope_network_and_readonly_status_rechecked(self):
+        self.assertEqual(storage.data_root(), self.data)
+        self.network.return_value = False
+        with self.assertRaises(storage.StorageError): storage.default_database()
+        self.network.return_value = True
+        self.statvfs.return_value.f_flag = 0
+        with self.assertRaises(storage.StorageError): storage.default_database()
+
+    def test_symlink_scope_and_escape_rejected(self):
+        alias = self.parent / "alias"
+        outside = self.parent / "outside"
+        outside.mkdir()
+        try:
+            alias.symlink_to(self.data, target_is_directory=True)
+            (self.data / "escape").symlink_to(outside, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f"Synthetic symlinks unavailable: {error}")
+        with mock.patch.dict(os.environ, {"HEALTHDB_READONLY_DATA_ROOT": str(alias)}):
+            with self.assertRaisesRegex(storage.StorageError, "nonsymlink"): storage.data_root()
+        with self.assertRaisesRegex(storage.StorageError, "NAS data subtree"):
+            storage.require_nas_path(self.data / "escape" / "database.sqlite3")
+
+
 class NetworkDetectionTests(unittest.TestCase):
     def mountpoint(self, value):
         return str(value).replace("\\", r"\134").replace(" ", r"\040")

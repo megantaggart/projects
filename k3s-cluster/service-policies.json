@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "default_internet_policy": "double-vpn-required",
+  "vpn_failure_action": "block-internet-and-alarm",
+  "lan_traffic": "direct",
+  "ordinary_internet_fallback": false,
+  "os_updates": {
+    "policy": "direct-maintenance-namespace",
+    "implemented_scope": "apt",
+    "other_updaters": "vpn-required-until-explicitly-configured"
+  },
+  "services": {
+    "audiobookshelf": {
+      "internet_policy": "double-vpn-required",
+      "availability_priority": "continue-serving-nas-books",
+      "active_instances": 1,
+      "recent_progress_loss_acceptable": true,
+      "takeover": "restore-backed-up-state-after-safe-owner-handover"
+    },
+    "qbittorrent": {
+      "internet_policy": "double-vpn-required",
+      "availability_priority": "preserve-nas-files-and-resume-downloads",
+      "active_instances": 1,
+      "recent_queue_or_resume_loss_acceptable": true,
+      "takeover": "restore-state-and-recheck-files-after-safe-owner-handover"
+    },
+    "kodi": {
+      "internet_policy": "double-vpn-required",
+      "local_playback": "direct-nas",
+      "local_remote_control": "direct-lan"
+    },
+    "health-dashboard": {
+      "internet_policy": "lan-only",
+      "health_storage": "nas-only",
+      "replicas": "multiple-read-only"
+    },
+    "alarm-wall": {
+      "internet_policy": "lan-only",
+      "records": "operational-status-only"
+    }
+  },
+  "implementation_note": "This records decisions; each deployment still requires acceptance. Direct/fallback service exceptions need explicit user assignment and implementation."
+}

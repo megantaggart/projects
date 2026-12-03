@@ -5,6 +5,7 @@ The returned operational record belongs on NAS. Never commit deployment payloads
 """
 
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,42 @@ import re
 import shutil
 import subprocess
 import sys
+
+
+def managed_coredns_content(value, role):
+    """Validate the explicit replacement-server addon payload, if supplied.
+
+    Initial bootstrap behaviour is unchanged when the field is absent. Existing
+    clusters with an owned CoreDNS policy must supply it before a server joins.
+    """
+    if value is None:
+        return None
+    if role != 'server':
+        raise ValueError('Managed CoreDNS bootstrap belongs only on servers')
+    doc = json.loads(value) if isinstance(value, str) else value
+    if not isinstance(doc, dict):
+        raise ValueError('Expected a managed CoreDNS ConfigMap')
+    metadata, data = doc.get('metadata'), doc.get('data')
+    if (doc.get('apiVersion') != 'v1' or doc.get('kind') != 'ConfigMap'
+            or not isinstance(metadata, dict) or metadata.get('name') != 'coredns'
+            or metadata.get('namespace') != 'kube-system'
+            or not isinstance(data, dict) or set(data) != {'Corefile'}
+            or not isinstance(data['Corefile'], str)):
+        raise ValueError('Expected only the managed CoreDNS Corefile ConfigMap')
+    core = data['Corefile']
+    forwards = [line.split() for line in core.splitlines()
+                if line.split()[:2] == ['forward', '.']]
+    if len(forwards) != 1 or forwards[0][-1] != '{':
+        raise ValueError('Expected one explicit guarded forward block')
+    addresses = [ipaddress.IPv4Address(value) for value in forwards[0][2:-1]]
+    ranges = [ipaddress.ip_network(value) for value in
+              ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')]
+    if (not 2 <= len(addresses) <= 15 or len(set(addresses)) != len(addresses)
+            or any(not any(ip in network for network in ranges) for ip in addresses)):
+        raise ValueError('Expected distinct private controlled DNS proxies')
+    if not any(line.strip()=='failover SERVFAIL REFUSED' for line in core.splitlines()):
+        raise ValueError('Explicit failover on refused/failed DNS is required')
+    return json.dumps(doc, indent=2, sort_keys=True) + '\n'
 
 
 def main():
@@ -57,6 +94,13 @@ def main():
         if marker.exists():
             previous = json.loads(marker.read_text())
             assert previous['name'] == name and previous['role'] == role
+        managed_dns = managed_coredns_content(payload.get('managed_coredns_manifest'), role)
+        if managed_dns is not None:
+            manifests = Path('/var/lib/rancher/k3s/server/manifests')
+            # Must precede the first service start on replacement/joining
+            # servers; otherwise their bundled addon resets the shared Corefile.
+            protected_file(manifests / 'coredns.yaml.skip', '')
+            protected_file(manifests / 'homelab-coredns-config.yaml', managed_dns)
         protected_file('/etc/rancher/k3s/cluster-token', payload['token'].strip() + '\n')
         protected_file('/etc/rancher/k3s/config.yaml', json.dumps(config, indent=2) + '\n')
         protected_file(marker, json.dumps({'name': name, 'role': role, 'version': version}))

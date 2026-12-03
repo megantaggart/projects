@@ -71,6 +71,21 @@ share. A NAS writer lease permits only one writer. Readers load the latest commi
 snapshot into memory. Backups copy and verify a committed snapshot on the NAS.
 A stale lease after a crashed writer requires review before removal.
 
+Read-only dashboard replicas may receive only the project subtree using
+`HEALTHDB_READONLY_DATA_ROOT`. That explicit directory must be absolute, existing,
+normalized, nonsymlink, a verified network filesystem and kernel-mounted read-only.
+Path confinement, network type and read-only status are rechecked at each use;
+local or writable nested mounts are rejected. The broader source/archive guard
+continues to require the full NAS Health root and is not opened up by this mode.
+Normal collectors and writers retain their existing configuration and semantics.
+
+Linux dashboard processes and their streaming relays disable dumpability using
+`PR_SET_DUMPABLE=0` and verify `PR_GET_DUMPABLE=0` before reading private records.
+The zero core-size resource limit remains an additional guard: Linux can ignore
+that limit for piped core handlers. No host-wide core setting is changed. K3s
+dashboard memory and relay memory are also guarded against local swap. See
+[Linux core handling](https://man7.org/linux/man-pages/man5/core.5.html).
+
 Parser corrections are explicit and auditable. A narrowly scoped Withings clock
 validation repair can replace an unknown parsed timestamp only when its original
 wire epoch is verified against a prior clock anchor and the actual advertisement

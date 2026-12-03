@@ -3,6 +3,15 @@
 Build a home cluster that keeps shared services available when one machine is
 lost, then migrate existing services in small, tested steps.
 
+The 3 December rollout adds [required double VPN](VPN.md),
+[shared operational alarms](MONITORING.md) and
+[service-specific recovery policies](service-policies.json). The alarm wall and
+read-only health dashboard now run with replicas on distinct application hosts.
+The original health URL now forwards to K3s; its old Docker container is stopped
+and retained for rollback. Initial LAN entry points still depend on individual
+hosts; resilient ingress and Home Assistant integration are separate tasks.
+Private URLs, manifests and acceptance records remain on NAS.
+
 ## Agreed roles
 
 | Machine | Cluster role | Local duties |
@@ -32,10 +41,18 @@ while adding worker machines. See [K3s embedded etcd HA](https://docs.k3s.io/dat
 
 ## Current position
 
-As of 2 December 2026, **K3s v1.37.2+k3s1 is running on five Ready nodes**:
+As of 3 December 2026, **K3s v1.37.2+k3s1 is running on five Ready nodes**:
 three full embedded-etcd/control-plane servers, the Dell worker and the GPU worker.
-The second Dell still needs hardware checks. Existing retained applications remain
-in Docker until their individual migrations pass acceptance.
+The second Dell still needs hardware checks. Retained applications other than
+the read-only health dashboard remain in Docker until their individual migrations
+pass acceptance. Audiobookshelf and qBittorrent have initial verified NAS state
+snapshots; recurring application backups and restore/takeover drills remain.
+
+All five hosts have passed required Double VPN acceptance with direct LAN access,
+restricted direct APT updates and no ordinary Internet fallback. Replicated
+monitoring and the operational wall are live. Its collector warning remains
+visible until a genuine capture establishes recovery; infrastructure acceptance
+does not substitute for a new weigh-in.
 
 Both Pis run Raspberry Pi OS Lite 64-bit, with memory cgroups enabled and RAM-only
 compressed swap. Kodi and Bluetooth capture restart alongside K3s. The moved
@@ -56,7 +73,8 @@ results were retained on NAS.
 Scheduled NAS backups include the matching server token. A real isolated
 snapshot/bootstrap restore passed with the live cluster protected by separate
 networking and filesystem paths. Private node configurations are also backed up
-on NAS. The cluster test suite passes 35 synthetic checks.
+on NAS. The expanded cluster test suite passes 148 synthetic checks; separate
+health and browser-script tests cover the dashboard and alarm wall.
 
 The pinned NVIDIA device plugin advertises one GPU, and a Kubernetes pod passed
 an NVIDIA device-access test. Existing Docker GPU workloads remain outside K3s
@@ -97,3 +115,12 @@ The agent/GPU host has passed a headless reboot after OS, NVIDIA and Docker
 updates. Its desktop and Firefox have been retired, with GPU compute and host
 services retained. Its current service hostname stays in use until endpoint aliases
 are handled together.
+
+See [VPN acceptance and its limits](docs/vpn-acceptance.md) for the fail-closed
+Internet policy, update exception and per-service recovery checks. Bluetooth
+infrastructure checks do not replace a new physical reading or clear a latched
+capture warning.
+
+The [cluster DNS ownership policy](docs/cluster-dns.md) records guarded proxy
+failover, persistent CoreDNS overrides and the required replacement-server and
+upgrade procedure.

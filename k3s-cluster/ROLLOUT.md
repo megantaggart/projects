@@ -93,13 +93,17 @@ not open the Pis to ordinary cluster application placement.
 
 ## 5 Migrate shared services gradually
 
-- [ ] Move the read-only health dashboard first, with replicas on separate application hosts.
-- [ ] Verify NAS guards, authentication, stable access, restart and failover.
+- [x] Establish replicated operational alarms and an independent LAN wall; see [monitoring and outbound policy](MONITORING.md). VPN, clock, K3s-process and collector receipts are covered; other adapters remain separate.
+- [ ] Connect Home Assistant and verify the physical wall display. Configuration and kiosk units are prepared only.
+- [x] Roll out the [host VPN policy](VPN.md) on all five hosts, preserving direct LAN and restricted APT-update access. Failure blocks Internet and raises an alarm; recovery and endpoint rotation passed.
+- [x] Move the read-only health dashboard to two separate application hosts and cut its original URL over to K3s. Retain the stopped Docker container for rollback.
+- [x] Verify health NAS guards, authentication, read-only API, replica replacement and scoped NAS-loss recovery. The initial LAN relays remain single-host entry points; resilient ingress and a full host-loss test of the primary URL are outstanding.
+- [x] Create and verify first NAS state snapshots for Audiobookshelf and qBittorrent without interrupting their Docker services. Recurring backup and restore/takeover drills remain.
 - [ ] Design and test writer fencing and ownership recovery before moving database writers.
 - [ ] Add checked Dell PCs and other machines as workers one at a time.
 - [ ] Identify the Home Assistant installation type and plan its migration separately.
 - [ ] Inventory AI containers, standalone runtimes and Python environments; automate daily release checks and versioned, tested rollouts separately from OS patching.
-- [ ] Record acceptance results, rollback instructions and remaining dependencies on NAS.
+- [x] Record this rollout's acceptance results, rollback instructions and remaining dependencies on NAS. Continue doing so for each later migration.
 
 ## Current next action
 
@@ -108,9 +112,17 @@ worker replacement, GPU access, NAS backup and isolated restore checks have pass
 The Kodi maintenance reboot guard is installed and deferred correctly during
 playback. GPS-preferred time with internet fallback is configured on all nodes.
 
-Next define stable LAN entry points and DHCP reservations, then migrate the
-read-only health dashboard with per-node NAS guards before moving stateful writers.
-Retained applications currently remain in Docker; no application-level failover is
-claimed for them yet. Add the second Dell after its hardware check. Keep sustained
-radio coverage, CEC, physical NAS interruption and TerraMaster time configuration
-visible as outstanding checks.
+Required Double VPN is accepted on all five hosts. The read-only health dashboard
+now runs with two replicas and its original URL uses a protected direct relay;
+the old container is stopped for rollback. Replicated monitoring and the alarm
+wall are live. The Bluetooth collector has a retained timeout warning, visible on
+the wall; a new genuine weigh-in must confirm radio-to-database recovery.
+
+Next provide resilient LAN entry points and DHCP reservations, connect the
+prepared Home Assistant/display integration, and perform the Audiobookshelf and
+downloader restore/takeover drills before moving their active containers. Those
+applications remain in Docker. A third health-capable host is prepared in plan;
+its scoped Dell NAS mount awaits specific credential-reuse approval. Add the
+second Dell after its hardware check. Keep sustained radio coverage, CEC,
+physical NAS interruption and TerraMaster time configuration visible as
+outstanding checks.

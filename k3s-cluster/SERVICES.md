@@ -1,11 +1,22 @@
 # Service migration plan
 
-This is the desired workload plan, not evidence that a cluster or migration is
-already running. Private live container, volume and startup inventories stay on NAS.
+The health dashboard now runs in K3s with two read-only replicas; its original
+primary address forwards directly to that backend. The superseded Docker
+container is stopped and retained for rollback. Other retained applications stay
+in Docker pending their individual migrations. Private container, volume,
+startup and acceptance inventories stay on NAS.
+
+On 3 December, two read-only health dashboard replicas and replicated monitoring
+services were deployed and tested. The existing Docker dashboard is retained
+stopped, with restart disabled, after its primary URL moved to the K3s backend.
+Audiobookshelf and qBittorrent still run in Docker; their first
+verified state backups are on NAS. Neither has automatic application takeover yet.
+Per-service Internet and recovery decisions are in
+[service-policies.json](service-policies.json).
 
 | Retained service | Placement | Initial availability model |
 | --- | --- | --- |
-| Health dashboard | Ordinary CPU nodes | Multiple read-only replicas, after NAS guards and authentication pass on each node |
+| Health dashboard | Ordinary CPU nodes | Two read-only replicas verified; primary URL uses a protected single-host relay, with resilient ingress still pending |
 | LibreChat web/API | Ordinary CPU nodes | Start with one instance; add replicas after shared session, upload and database behaviour is verified |
 | LibreChat MongoDB | CPU nodes with suitable database storage | Preserve existing database; plan replication, backup and restore before claiming failover |
 | LibreChat Meilisearch | CPU nodes | Initially one index service with persistent state and a tested rebuild procedure |
@@ -52,6 +63,21 @@ are already recoverable there. Inventory and protect each volume separately.
 Live etcd stays on local storage with NAS snapshots and the matching server token.
 All health records, keys, source material and database snapshots remain NAS-only.
 The single NAS and single GPU remain separate availability dependencies.
+
+For Audiobookshelf, serving NAS media takes priority over retaining every recent
+progress change. Its live SQLite config remains local to its server; the initial
+NAS snapshot uses SQLite's consistent online backup into memory before writing a
+standalone database and metadata archive. Metadata files copied afterwards can
+have minor differences. qBittorrent's initial NAS state snapshot copies stable
+config/torrent/resume files without stopping downloads; cross-file consistency is
+best effort and a restored session may require a file recheck. These are initial
+snapshots, not a recurring backup or completed restore/failover drill.
+
+The health LAN preview uses a direct, fixed-upstream streaming relay with verified
+zero swap/core dumps, disabled output logs and RAM-only runtime. Do not use a plain
+`kubectl port-forward` for clinical responses: it also carries those bytes through
+API/runtime processes that may allow swap. The ordinary operational alarm view
+contains no health payloads and has a different data-handling requirement.
 
 ## Order
 

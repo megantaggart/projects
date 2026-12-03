@@ -18,6 +18,14 @@ must be verified before reading or writing records. Unavailable NAS storage is a
 error; there is no local data fallback. Private GitHub repositories are also
 prohibited destinations for real records.
 
+A read-only dashboard can instead set `HEALTHDB_READONLY_DATA_ROOT` to the exact
+project directory on a scoped NAS mount. The directory must already exist, have
+no symlink redirection, and pass both network-filesystem and kernel read-only
+checks. Every requested path stays confined to that directory and is checked
+again, including nested mounts. This mode does not grant access to the parent
+Health/archive tree. Collector and import processes keep the normal
+`HEALTHDB_NAS_ROOT` configuration and its existing writer behaviour.
+
 ## Initial foundation
 
 `healthdb` provides source-preserving SQLite imports, original input retention,
@@ -57,6 +65,12 @@ for matching. Source abbreviations and inferred aliases remain explicitly flagge
 
 ## Health dashboard
 
+Linux dashboard startup disables process dumpability with `PR_SET_DUMPABLE=0`
+and verifies it before reading records, alongside a zero core-size limit. Linux
+can ignore that size limit when core dumps use a piped handler, so the limit alone
+is insufficient. These guards do not change host-wide core settings. See
+[Linux core handling](https://man7.org/linux/man-pages/man5/core.5.html).
+
 The local dashboard opens on Summary, with Alerts below it in the navigation.
 Measurements are grouped by category in an expandable tree. A shared measure has
 one combined history across devices, using its configured standard display unit.
@@ -72,8 +86,19 @@ source links. Calculated BMI is not inserted as a fabricated device reading.
 ```powershell
 node --test tests/dashboard_frontend.cjs
 python tools/prepare_dashboard_measures.py
-python tools/deploy_dashboard.py
 ```
+
+The original dashboard address now serves the read-only K3s service through a
+LAN-only streaming relay. Two replicas read the scoped NAS project directory;
+Linux dumpability and swap guards run before records are read. The relay has no
+disk cache, clinical logs or Kubernetes API-server data path. Deployment and
+recovery details are in the [cluster service plan](../k3s-cluster/service-templates/README.md).
+
+The superseded Docker container is retained stopped with automatic restart
+disabled. `tools/deploy_dashboard.py` is rollback-only and refuses a normal
+invocation; `--legacy-docker-rollback` also requires the primary K3s relay to have
+been stopped through a reviewed rollback. Normal updates use the K3s code image
+and deployment rather than reactivating that container.
 
 ## Bluetooth setup
 

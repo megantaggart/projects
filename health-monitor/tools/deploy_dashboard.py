@@ -1,5 +1,6 @@
-"""Deploy code only to the agent's NAS directory and launch its Docker service."""
+"""Explicit legacy Docker rollback only; normal dashboard deployment uses K3s."""
 
+import argparse
 import base64
 import hashlib
 import io
@@ -19,6 +20,7 @@ def rows(items):
         yield item
         yield from rows(item.get('children',[]))
 assert root.resolve()==root and any(item.get('fstype') in ('cifs','smb3') and item.get('source') in ('//10.10.10.130/public','//tnas.home.arpa/public') for item in rows(mount['filesystems'])), 'Expected NAS unavailable'
+assert subprocess.run(['systemctl','is-active','--quiet','homelab-health-view.service']).returncode != 0, 'Stop the primary K3s relay through a reviewed rollback before starting legacy Docker'
 destination=root/'dashboard'
 assert destination.resolve().is_relative_to(root)
 destination.mkdir(exist_ok=True)
@@ -61,7 +63,12 @@ print(json.dumps(receipt))
 '''
 
 
-def main():
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--legacy-docker-rollback',action='store_true',help='Restore the old Docker deployment only after a coordinated K3s relay rollback')
+    arguments=parser.parse_args(argv)
+    if not arguments.legacy_docker_rollback:
+        parser.error('The primary dashboard is K3s-owned; this tool requires --legacy-docker-rollback and a reviewed relay rollback')
     project=Path(__file__).resolve().parents[1]
     paths=sorted((project/'healthdb').glob('*.py'))+sorted((project/'tests').glob('*.py'))
     paths += sorted((project/'devices'/'bangle2').glob('*.js'))+sorted((project/'devices'/'bangle2').glob('*.cjs'))

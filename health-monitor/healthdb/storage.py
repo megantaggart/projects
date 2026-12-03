@@ -137,6 +137,38 @@ def _require_network(path: Path) -> None:
         )
 
 
+def _require_readonly(path: Path) -> None:
+    """Require a kernel read-only filesystem, including nested mounts."""
+    existing = path
+    while True:
+        try:
+            flags = os.statvfs(existing).f_flag
+            break
+        except FileNotFoundError:
+            if existing == existing.parent:
+                raise StorageError("Read-only NAS storage is unavailable.") from None
+            existing = existing.parent
+        except (AttributeError, OSError, ValueError):
+            raise StorageError("Read-only NAS storage cannot be verified.") from None
+    if not flags & getattr(os, "ST_RDONLY", 1):
+        raise StorageError("Scoped dashboard storage must be mounted read-only.")
+
+
+def _readonly_data_root(configured: str) -> Path:
+    if not configured.strip():
+        raise StorageError("HEALTHDB_READONLY_DATA_ROOT must name an existing NAS directory.")
+    candidate = Path(configured)
+    if (not candidate.is_absolute() or ".." in candidate.parts
+            or str(candidate) != configured):
+        raise StorageError("Read-only data root must be an absolute normalized NAS path.")
+    root = _resolve(candidate, strict=True)
+    if root != candidate or not root.is_dir():
+        raise StorageError("Read-only data root must be an existing nonsymlink directory.")
+    _require_network(root)
+    _require_readonly(root)
+    return root
+
+
 def nas_root() -> Path:
     """Return the existing, resolved NAS Health root, or raise StorageError.
 
@@ -165,7 +197,17 @@ def nas_root() -> Path:
 
 
 def data_root() -> Path:
-    """Return NAS_ROOT/health-monitor without creating it."""
+    """Return the normal project subtree or an explicitly scoped read-only mount.
+
+    HEALTHDB_READONLY_DATA_ROOT permits a dashboard to mount only the project
+    directory. It must already be a nonsymlink network filesystem mounted
+    read-only; it does not change nas_root() or grant archive/source access.
+    """
+    readonly = os.environ.get("HEALTHDB_READONLY_DATA_ROOT")
+    if readonly is not None:
+        # A read-only dashboard can mount only the current project's subtree.
+        # It does not need or gain access to the parent Health/archive tree.
+        return _readonly_data_root(readonly)
     root = nas_root()
     expected = root / _DATA_SUBTREE
     resolved = _resolve(expected)
@@ -182,7 +224,8 @@ def require_nas_path(path: str | os.PathLike[str]) -> Path:
 
     Relative paths retain normal current-directory semantics. Parent traversal
     components are rejected even if they would resolve back inside the subtree.
-    Missing final paths are allowed so a caller can create them on the NAS.
+    Missing final paths are allowed for normal NAS writers. In scoped read-only
+    mode, kernel read-only status is also rechecked at the final path/ancestor.
     """
     candidate = Path(path)
     if ".." in candidate.parts:
@@ -192,6 +235,8 @@ def require_nas_path(path: str | os.PathLike[str]) -> Path:
     if not resolved.is_relative_to(base):
         raise StorageError("Data paths must be inside the NAS data subtree.")
     _require_network(resolved)
+    if os.environ.get("HEALTHDB_READONLY_DATA_ROOT") is not None:
+        _require_readonly(resolved)
     return resolved
 
 

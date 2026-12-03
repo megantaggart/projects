@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Home systems · Alarm wall</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body data-state="unknown">
+  <header class="topbar"><div><p class="eyebrow">HOME SYSTEMS</p><h1>Alarm wall</h1></div><div class="connection"><span id="freshness">Connecting to monitoring…</span><button id="refresh" type="button">Refresh now</button></div></header>
+  <main>
+    <section class="overview" aria-live="polite" aria-atomic="true"><div><p id="status-label" class="eyebrow">STATUS UNKNOWN</p><h2 id="headline">Checking your systems</h2><p id="status-description">Waiting for a fresh monitoring response.</p></div><div id="last-checked" class="last-checked">—</div></section>
+    <section class="counters" aria-label="Active problems"><div><span class="counter-label">Critical</span><strong id="critical-count">—</strong></div><div><span class="counter-label">Warnings</span><strong id="warning-count">—</strong></div><div><span class="counter-label">Unknown</span><strong id="unknown-count">—</strong></div><div><span class="counter-label">Fresh status</span><strong id="source-count">—</strong></div></section>
+    <section class="problems"><div class="section-top"><h2>Active problems</h2><div class="filters" role="group" aria-label="Filter problems"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="critical" aria-pressed="false">Critical</button><button type="button" data-filter="warning" aria-pressed="false">Warnings</button><button type="button" data-filter="unknown" aria-pressed="false">Unknown</button></div></div><div id="problems"><p class="empty">Waiting for monitoring…</p></div></section>
+    <footer><p id="coverage">Only fresh monitoring can give an all-clear.</p><p>Read-only display · Select a problem for details</p></footer>
+  </main>
+</body>
+</html>

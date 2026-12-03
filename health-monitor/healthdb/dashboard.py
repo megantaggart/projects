@@ -157,6 +157,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    from .runtime_guard import protect_process
+    protect_process()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
