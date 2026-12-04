@@ -45,7 +45,13 @@ NAME = re.compile(r"hmon-([0-9a-f]{16})\.log")
 SESSION = re.compile(r"[0-9a-f]{16}")
 ADDRESS = re.compile(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
 LOGGER_VERSION = "healthmon-2"
+MAX_CLOCK_WINDOW_MS = 15000
+BASE_CLOCK_ERROR_MS = 2000
 _NO_BACKUP_RECEIPT = object()
+
+
+class HostClockWindowError(ValueError):
+    """An unverified/stepped host interval must stop all clock mutations."""
 
 
 def utc_now():
@@ -141,6 +147,47 @@ def host_time_status(*, run=subprocess.run, clock=time.time):
         raise RuntimeError("A synchronized host clock is required before watch correction")
     return {"verified": True, "checked_at_utc": datetime.fromtimestamp(epoch, timezone.utc).isoformat(),
             "epoch_seconds": epoch, "chrony": results, "max_skew_ms": 2000}
+
+
+def clock_window(watch_ms, before, after, monotonic_before, monotonic_after, *, lag_budget_ms=0):
+    """Bound a wire timestamp by its actual host RPC interval, never a later point.
+
+    A command may spend time in durable NAS writes, BLE delivery and watch start
+    event emission. Preserve that measured uncertainty instead of pretending the
+    timestamp was sampled at the final host probe. Wire epochs remain unchanged.
+    """
+    watch_ms = integer(watch_ms)
+    epochs = [value.get("epoch_seconds") for value in (before, after)]
+    if (any(value.get("verified") is not True for value in (before, after))
+            or any(type(value) not in (int, float) or not math.isfinite(value)
+                   or not 1577836800 <= value <= 4102444800 for value in epochs)
+            or any(type(value) not in (int, float) or not math.isfinite(value)
+                   for value in (monotonic_before, monotonic_after))
+            or type(lag_budget_ms) is not int or not 0 <= lag_budget_ms <= MAX_CLOCK_WINDOW_MS):
+        raise HostClockWindowError("Clock window inputs are not verified and bounded")
+    earliest, latest = (value * 1000 for value in epochs)
+    elapsed = latest - earliest
+    monotonic_elapsed = (monotonic_after - monotonic_before) * 1000
+    if (not 0 <= elapsed <= MAX_CLOCK_WINDOW_MS
+            or not 0 <= monotonic_elapsed <= MAX_CLOCK_WINDOW_MS
+            or abs(elapsed - monotonic_elapsed) > 1000):
+        raise HostClockWindowError("Clock RPC window is too long or the host clock stepped")
+    offset_interval = [watch_ms - latest, watch_ms - earliest]
+    uncertainty = math.ceil(BASE_CLOCK_ERROR_MS + max(abs(value) for value in offset_interval))
+    if (uncertainty > MAX_CLOCK_WINDOW_MS
+            or not earliest - BASE_CLOCK_ERROR_MS - lag_budget_ms <= watch_ms <= latest + BASE_CLOCK_ERROR_MS):
+        raise ValueError("Watch clock is outside its measured host window")
+    midpoint = (earliest + latest) / 2
+    return {"verified": True, "watch_epoch_ms": watch_ms,
+            "host_earliest_epoch_ms": earliest, "host_latest_epoch_ms": latest,
+            "host_utc_elapsed_ms": elapsed, "monotonic_elapsed_ms": monotonic_elapsed,
+            "monotonic_before": monotonic_before, "monotonic_after": monotonic_after,
+            "clock_lag_budget_ms": lag_budget_ms,
+            "watch_minus_host_interval_ms": offset_interval,
+            "estimated_watch_minus_host_ms": watch_ms - midpoint,
+            "measurement_uncertainty_ms": math.ceil(BASE_CLOCK_ERROR_MS + elapsed / 2),
+            "checked_at_utc": datetime.fromtimestamp(midpoint / 1000, timezone.utc).isoformat(),
+            "max_skew_ms": uncertainty, "policy_max_window_ms": MAX_CLOCK_WINDOW_MS}
 
 
 def build_command(action, request_id, **options):
@@ -362,7 +409,11 @@ def _clock_evidence(root, anchors, session, last_seq, source):
         return {}
     epochs = [integer(decode_json(line[6:].strip())["record"].get("device_time_ms"))
               for line in source.splitlines()]
-    first_ms, last_ms = integer(receipt["watch_epoch_ms"]), integer(end["watch_epoch_ms"])
+    # The after-info check is sampled later than begin()/seq0. Its wire epoch is
+    # retained as the host-correlated anchor, while the same accepted clock-set
+    # receipt supplies the lower device bound of this newly created session.
+    first_ms = integer(receipt.get("session_started_watch_epoch_ms", receipt["watch_epoch_ms"]))
+    last_ms = integer(end["watch_epoch_ms"])
     if (epochs != sorted(epochs) or last_ms < first_ms
             or any(value < first_ms - 2000 or value > last_ms + 2000 for value in epochs)):
         return {}
@@ -493,42 +544,84 @@ def import_export(root, profile, source, raw, parsed):
     return result
 
 
-async def sync_cycle(rpc, root, profile, directory, *, clock_probe=host_time_status, importer=import_export):
+async def sync_cycle(rpc, root, profile, directory, *, clock_probe=host_time_status,
+                     importer=import_export, monotonic=time.monotonic):
     """One bounded fake-RPC-testable transaction; no raw source leaves NAS."""
     validate_profile(profile)
     directory = require_nas_path(directory)
     directory.mkdir(parents=True, exist_ok=False)
     state_path = require_nas_path(root / "devices" / "bangle2" / "clock-anchors.json")
     anchors = _json(state_path)
+    initial_host = await asyncio.to_thread(clock_probe)
+    initial_started = monotonic()
     info = await rpc.request("info")
+    initial_finished = monotonic()
     validate_info(info, profile)
-    _record_info(root, directory, "initial-info.json", info)
     host = await asyncio.to_thread(clock_probe)
+    _record_info(root, directory, "initial-info.json", info)
     epoch = host.get("epoch_seconds")
     if (host.get("verified") is not True or type(epoch) not in (int, float)
             or not math.isfinite(epoch) or not 1577836800 <= epoch <= 4102444800):
         raise ValueError("Verified host clock evidence is required")
     clock_path = directory / "clock-receipt.json"
     clock_receipt = {"evidence_id": uuid.uuid4().hex, "before": info, "host": host,
-                     "requested_epoch_seconds": epoch, "started_at": utc_now(), "verified": False}
+                     "initial_host_before": initial_host,
+                     "requested_epoch_seconds": None, "started_at": utc_now(), "verified": False,
+                     "clock_window_policy_ms": MAX_CLOCK_WINDOW_MS}
     save_json(clock_path, clock_receipt)  # Before any clock write.
     end_path = directory / "session-end.json"
     end_seq = integer(info["next_seq"]) - 1
     end = {"session_id": info["session_id"], "watch_epoch_ms": integer(info["watch_epoch_ms"]),
-           "last_seq": end_seq, "checked_at_utc": datetime.fromtimestamp(epoch, timezone.utc).isoformat(),
-           "verified": end_seq >= 0 and abs(integer(info["watch_epoch_ms"]) - epoch * 1000) <= 2000}
+           "last_seq": end_seq, "verified": False}
+    prior_lag = 0
+    if info["session_id"] in anchors:
+        prior = anchors[info["session_id"]]
+        prior_raw = require_nas_path(Path(prior["receipt_path"])).read_bytes()
+        if hashlib.sha256(prior_raw).hexdigest() != prior["receipt_sha256"]:
+            raise ValueError("Prior session clock receipt changed")
+        prior_receipt = json.loads(prior_raw)
+        prior_lag = integer(prior_receipt.get("max_skew_ms"), maximum=MAX_CLOCK_WINDOW_MS)
+    try:
+        endpoint = clock_window(info["watch_epoch_ms"], initial_host, host,
+                                initial_started, initial_finished, lag_budget_ms=prior_lag)
+        end.update(clock_window=endpoint, checked_at_utc=endpoint["checked_at_utc"],
+                   max_skew_ms=endpoint["max_skew_ms"], verified=end_seq >= 0)
+    except HostClockWindowError:
+        raise
+    except ValueError as error:
+        # Clock correction is allowed when the old watch clock is wrong. An
+        # invalid old endpoint leaves those exact original times unverified.
+        end.update(clock_check_error=str(error))
     save_json(end_path, end)
     if info["session_id"] in anchors:
         anchors[info["session_id"]].update(end_receipt_path=str(end_path),
                         end_receipt_sha256=hashlib.sha256(require_nas_path(end_path).read_bytes()).hexdigest())
         save_json(state_path, anchors)
+    # Resample after the pre-write NAS receipts. Persist this exact requested
+    # epoch before the command, and measure the remaining NAS/BLE/start-emission
+    # latency instead of requiring the later reply to equal the earlier epoch.
+    request_host = await asyncio.to_thread(clock_probe)
+    epoch = request_host.get("epoch_seconds")
+    if (request_host.get("verified") is not True or type(epoch) not in (int, float)
+            or not math.isfinite(epoch) or not 1577836800 <= epoch <= 4102444800):
+        raise ValueError("Verified host clock evidence is required")
+    request_started = monotonic()
+    clock_receipt.update(requested_epoch_seconds=epoch, request_host=request_host)
+    save_json(clock_path, clock_receipt)
     changed = await rpc.request("syncTime", epoch_seconds=epoch)
+    request_finished = monotonic()
+    request_host_after = await asyncio.to_thread(clock_probe)
+    info_host_before = await asyncio.to_thread(clock_probe)
+    info_started = monotonic()
     after = await rpc.request("info")
+    info_finished = monotonic()
     validate_info(after, profile)
-    _record_info(root, directory, "after-clock-info.json", after)
     host_after = await asyncio.to_thread(clock_probe)
-    after_epoch = host_after.get("epoch_seconds")
-    clock_receipt.update(after=after, reply=changed, host_after=host_after)
+    _record_info(root, directory, "after-clock-info.json", after)
+    clock_receipt.update(after=after, reply=changed, host_after=host_after,
+                         request_host_after=request_host_after, info_host_before=info_host_before,
+                         request_monotonic=[request_started, request_finished],
+                         info_monotonic=[info_started, info_finished])
     save_json(clock_path, clock_receipt)
     session = changed.get("session_id")
     watch_ms = integer(changed.get("watch_epoch_ms"))
@@ -536,16 +629,21 @@ async def sync_cycle(rpc, root, profile, directory, *, clock_probe=host_time_sta
     if (changed.get("kind") != "time_sync" or not isinstance(session, str) or not SESSION.fullmatch(session)
             or session == info["session_id"] or changed.get("previous_session_id") != info["session_id"]
             or after["session_id"] != session or first_seq != 0
-            or abs(watch_ms - epoch * 1000) > 2000
-            or abs(integer(after["watch_epoch_ms"]) - watch_ms) > 5000
-            or host_after.get("verified") is not True or type(after_epoch) not in (int, float)
-            or not math.isfinite(after_epoch)
-            or abs(integer(after["watch_epoch_ms"]) - after_epoch * 1000) > 2000
+            or integer(after["watch_epoch_ms"]) < watch_ms
             or integer(changed.get("last_seq")) >= integer(changed.get("next_seq"))):
         raise ValueError("New-session clock correction was not verified")
+    reply_window = clock_window(watch_ms, request_host, request_host_after,
+                                request_started, request_finished)
+    applied_lag = math.ceil(reply_window["host_utc_elapsed_ms"])
+    info_window = clock_window(after["watch_epoch_ms"], info_host_before, host_after,
+                               info_started, info_finished, lag_budget_ms=applied_lag)
     clock_receipt.update(verified=True, after=after, reply=changed, session_id=session,
-                         first_seq=first_seq, watch_epoch_ms=integer(after["watch_epoch_ms"]), max_skew_ms=2000,
-                         checked_at_utc=datetime.fromtimestamp(after_epoch, timezone.utc).isoformat(), finished_at=utc_now())
+                         first_seq=first_seq, watch_epoch_ms=integer(after["watch_epoch_ms"]),
+                         session_started_watch_epoch_ms=math.floor(epoch * 1000),
+                         max_skew_ms=info_window["max_skew_ms"],
+                         checked_at_utc=info_window["checked_at_utc"],
+                         clock_windows={"sync_reply": reply_window, "after_info": info_window},
+                         finished_at=utc_now())
     save_json(clock_path, clock_receipt)
     clock_bytes = require_nas_path(clock_path).read_bytes()
     anchors[session] = {"receipt_path": str(clock_path), "receipt_sha256": hashlib.sha256(clock_bytes).hexdigest(),

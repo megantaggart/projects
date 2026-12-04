@@ -79,6 +79,15 @@ time stays preserved without guessed timestamps. Reconnection repeats the clock
 and storage checks. Automatic readers share the radio without resetting it or
 changing the scale reader's configuration.
 
+Clock receipts retain the original watch epochs alongside measured host UTC and
+monotonic request/reply intervals. They record offset bounds and uncertainty,
+including Bluetooth delivery and durable NAS writes, rather than treating a
+later host probe as the watch's sampling instant. Host clock steps and intervals
+outside the 15-second policy bound stop verification. An accepted clock change
+also records the new session's device-time lower bound, so its earlier start
+record is not excluded by a later info sample. Failed sessions remain unanchored;
+a later successful correction never supplies their missing clock evidence.
+
 Watch arrival tools share the radio gateway's verified NAS storage boundary.
 They select that gateway's Bluetooth receipt and bond directory, require the
 receipt to identify the running BlueZ process, and preserve the watch's stricter

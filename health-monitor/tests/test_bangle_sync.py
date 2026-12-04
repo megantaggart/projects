@@ -113,6 +113,59 @@ class FakeRPC:
             raise ValueError('Synthetic watch rejected changed/active backlog')
 
 
+class MeasuredClock:
+    def __init__(self):
+        self.wall, self.ticks = float(EPOCH), 0.0
+
+    def advance(self, seconds):
+        self.wall += seconds
+        self.ticks += seconds
+
+    def probe(self):
+        return dict(clock(), epoch_seconds=self.wall)
+
+    def monotonic(self):
+        return self.ticks
+
+
+class DelayedRPC(FakeRPC):
+    """Only synthetic time passes: BLE delivery, flash emission and NAS fsync."""
+    def __init__(self, timeline):
+        super().__init__()
+        self.timeline, self.offset = timeline, 0.0
+        self.bad_after_info = False
+
+    def info(self):
+        result = super().info()
+        result['watch_epoch_ms'] = round((self.timeline.wall + self.offset) * 1000)
+        if self.bad_after_info and self.session != OLD:
+            result['watch_epoch_ms'] += 60000
+        return result
+
+    async def request(self, action, **options):
+        if action == 'info':
+            self.calls.append((action, options))
+            self.timeline.advance(1)  # Delivery before the actual watch sample.
+            result = self.info()
+            self.timeline.advance(3)  # Reply delivery and durable notification writes.
+            return result
+        if action == 'syncTime':
+            self.calls.append((action, options)); self.before_clock()
+            self.timeline.advance(1)
+            previous = self.session
+            self.epoch = options['epoch_seconds']
+            self.offset = self.epoch - self.timeline.wall
+            self.session, self.active = self.next_session, 'hmon-' + self.next_session + '.log'
+            self.files[self.active] = log(self.session, self.epoch * 1000, health=False)
+            self.timeline.advance(3)  # begin() persists/emits its start before sampling the reply.
+            return {'kind': 'time_sync', 'previous_session_id': previous,
+                    'session_id': self.session,
+                    'watch_epoch_ms': round((self.timeline.wall + self.offset) * 1000)
+                                      + (60000 if self.bad_clock else 0),
+                    'first_seq': 0, 'last_seq': 0, 'next_seq': 1}
+        return await super().request(action, **options)
+
+
 class SyncCycleTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='synthetic-bangle-sync-')
@@ -287,7 +340,73 @@ class SyncCycleTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             await sync.sync_cycle(rpc, self.root, profile(), self.directory(),
                                   clock_probe=Mock(side_effect=RuntimeError('synthetic unsynced host')))
-        self.assertEqual([name for name, _ in rpc.calls], ['info'])
+        self.assertEqual(rpc.calls, [])
+
+    async def test_slow_nas_and_reply_emission_get_real_uncertainty_and_next_session_times(self):
+        timeline = MeasuredClock(); rpc = DelayedRPC(timeline)
+        real_save = sync.save_json
+        def delayed_save(path, document):
+            real_save(path, document)
+            if (Path(path).name == 'clock-receipt.json' and document.get('requested_epoch_seconds') is not None
+                    and not document.get('verified') and 'reply' not in document):
+                timeline.advance(2.5)  # Durable intent before the clock request.
+            if Path(path).name == 'after-clock-info.json':
+                timeline.advance(2)  # A later metadata write must not become a sample time.
+        first = self.directory()
+        with patch.object(sync, 'save_json', side_effect=delayed_save):
+            await self.cycle(rpc, first, clock_probe=timeline.probe, monotonic=timeline.monotonic)
+            receipt = json.loads((first / 'clock-receipt.json').read_text())
+            self.assertTrue(receipt['verified'])
+            self.assertGreater(receipt['max_skew_ms'], 2000)
+            self.assertLessEqual(receipt['max_skew_ms'], sync.MAX_CLOCK_WINDOW_MS)
+            self.assertEqual(receipt['clock_windows']['after_info']['monotonic_elapsed_ms'], 4000)
+            self.assertEqual(receipt['watch_epoch_ms'], receipt['after']['watch_epoch_ms'])
+            self.assertLess(receipt['session_started_watch_epoch_ms'], receipt['watch_epoch_ms'] - 2000)
+            start = receipt['session_started_watch_epoch_ms']
+            rpc.files[rpc.active] = log(NEW, start)
+            timeline.advance(600); rpc.next_session = '0011223344556677'
+            await self.cycle(rpc, clock_probe=timeline.probe, monotonic=timeline.monotonic)
+        with closing(store.read_only(self.database)) as database:
+            old = database.execute('SELECT measured_at FROM observations WHERE record_id LIKE ?', ('bangle2:' + OLD + ':%',)).fetchall()
+            new = database.execute('SELECT measured_at FROM observations WHERE record_id LIKE ?', ('bangle2:' + NEW + ':%',)).fetchall()
+        self.assertTrue(old); self.assertTrue(all(row[0] is None for row in old))
+        self.assertTrue(new); self.assertTrue(all(row[0] is not None for row in new))
+
+    async def test_slow_transport_still_rejects_bad_clock_and_never_backfills_failed_session(self):
+        timeline = MeasuredClock(); rpc = DelayedRPC(timeline); rpc.bad_clock = True
+        with self.assertRaises(ValueError):
+            await self.cycle(rpc, clock_probe=timeline.probe, monotonic=timeline.monotonic)
+        self.assertFalse((self.root / 'devices/bangle2/clock-anchors.json').exists())
+        self.assertEqual(rpc.acks, [])
+        rpc.bad_clock = False
+        rpc.files[rpc.active] = log(NEW, round(rpc.epoch * 1000))
+        timeline.advance(600); rpc.next_session = '0011223344556677'
+        await self.cycle(rpc, clock_probe=timeline.probe, monotonic=timeline.monotonic)
+        with closing(store.read_only(self.database)) as database:
+            failed = database.execute('SELECT measured_at FROM observations WHERE record_id LIKE ?', ('bangle2:' + NEW + ':%',)).fetchall()
+        self.assertTrue(failed); self.assertTrue(all(row[0] is None for row in failed))
+
+    async def test_slow_transport_rejects_bad_post_info_clock_without_anchor_or_ack(self):
+        timeline = MeasuredClock(); rpc = DelayedRPC(timeline); rpc.bad_after_info = True
+        with self.assertRaises(ValueError):
+            await self.cycle(rpc, clock_probe=timeline.probe, monotonic=timeline.monotonic)
+        self.assertFalse((self.root / 'devices/bangle2/clock-anchors.json').exists())
+        self.assertEqual(rpc.acks, [])
+
+    async def test_initial_info_host_clock_step_is_not_treated_as_an_old_watch_error(self):
+        timeline = MeasuredClock()
+        class SteppedRPC(DelayedRPC):
+            async def request(self, action, **options):
+                result = await super().request(action, **options)
+                if action == 'info':
+                    self.timeline.wall += 60  # UTC steps; monotonic does not.
+                return result
+        rpc = SteppedRPC(timeline)
+        with self.assertRaises(sync.HostClockWindowError):
+            await self.cycle(rpc, clock_probe=timeline.probe, monotonic=timeline.monotonic)
+        self.assertEqual([action for action, _ in rpc.calls], ['info'])
+        self.assertEqual(rpc.acks, [])
+        self.assertFalse((self.root / 'devices/bangle2/clock-anchors.json').exists())
 
     async def test_bad_clock_reply_preserves_before_after_and_creates_no_anchor(self):
         rpc, directory = FakeRPC(), self.directory(); rpc.bad_clock = True
@@ -471,6 +590,24 @@ class SyncPolicyTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout=bad if command[-1] == 'tracking' else '^* selected\n')
             with self.subTest(bad=bad), self.assertRaises(RuntimeError):
                 sync.host_time_status(run=invalid, clock=lambda: EPOCH)
+
+    def test_clock_windows_preserve_wire_epoch_and_account_for_transport_uncertainty(self):
+        before, after = dict(clock(), epoch_seconds=EPOCH), dict(clock(), epoch_seconds=EPOCH + 6)
+        result = sync.clock_window(EPOCH * 1000 + 3000, before, after, 10, 16)
+        self.assertEqual(result['watch_epoch_ms'], EPOCH * 1000 + 3000)
+        self.assertEqual(result['watch_minus_host_interval_ms'], [-3000, 3000])
+        self.assertEqual(result['max_skew_ms'], 5000)
+        self.assertEqual(result['measurement_uncertainty_ms'], 5000)
+        self.assertEqual(result['monotonic_elapsed_ms'], 6000)
+
+    def test_clock_windows_reject_host_steps_negative_or_excessive_latency_and_bad_watch(self):
+        before = clock()
+        for seconds, monotonic_end, watch_delta in ((4, 1, 1000), (-1, 1, 0),
+                                                     (16, 16, 1000), (1, -1, 0),
+                                                     (4, 4, 60000), (4, 4, -60000)):
+            after = dict(clock(), epoch_seconds=EPOCH + seconds)
+            with self.subTest(seconds=seconds, end=monotonic_end, watch_delta=watch_delta), self.assertRaises(ValueError):
+                sync.clock_window(EPOCH * 1000 + watch_delta, before, after, 0, monotonic_end)
 
     def test_manifest_rejects_unknown_duplicate_and_excessive_files(self):
         item = {'name': 'hmon-' + OLD + '.log', 'length': 10, 'active': False}
