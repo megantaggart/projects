@@ -149,7 +149,7 @@ configured value in the protected NAS security profile while automatic reconnect
 is enabled: a connection may request authenticated passkey entry even when BlueZ
 already reports a saved bond. Do not turn the watch passkey off as cleanup.
 
-For normal connections, `healthdb.bangle_agent` preserves and verifies the exact
+For default-policy connections, `healthdb.bangle_agent` preserves and verifies the exact
 selected bond/cache bytes on NAS before negotiation. It registers an exact-watch
 `KeyboardOnly` agent as BlueZ's temporary default through `connect()`, notification
 setup and the first live UART security proof. A fixed metadata-only probe may
@@ -197,7 +197,7 @@ Insufficient flash, an
 unexpected response, a changed target, NAS failure or a byte mismatch stops the
 operation. Notification bytes and clocks are flushed to NAS before decoding.
 
-Before reading even the prior app, the installer asks only for model, firmware
+Under the default policy, before reading even the prior app, the installer asks only for model, firmware
 and active [NRF security status](https://www.espruino.com/Reference#l_NRF_getSecurityStatus).
 It requires `connected`, `encrypted`, `mitm_protected` and `bonded`, plus exact
 firmware/model agreement. Every later Storage request repeats the watch-side
@@ -235,6 +235,91 @@ pairing and a new four-flag reconnect. Retain all other peers and watch history.
 If recovery fails, keep the evidence and report it. Never copy key files back
 under a running BlueZ process; a rollback requires a controlled BlueZ stop and
 restart, which also interrupts other readers on that host.
+
+### Explicit stored-key transition
+
+The [stored-key proof policy](bangle2.md#explicit-stored-key-proof-policy) is a
+separately reviewed option. It preserves the watch's actual `bonded` diagnostic;
+it never treats three flags or a cached BlueZ property as sufficient proof. The
+ordinary remote installer remains on its four-flag default. Explicit maintenance
+uses a complete immutable NAS code snapshot and `--stored-key-proof` with the
+reviewed monitor startup below; the default workstation wrapper does not grant
+that capability.
+
+Prepare a NAS plan containing exact prior profile/security/unit bytes and
+enabled state, raw logger source and configured source hashes, the proposed
+profile/security, the distinct system-unit candidate and rollback steps. Preserve
+the raw ASCII source bytes without newline normalization. The private profile
+selects `security_proof_mode: "stored-ltk-v1"`; the configured watch source must
+select the matching mode, require `lockPairing`, and preserve the complete
+reviewed security options while setting `pair:false` and `encryptUart:true`.
+Compare those options and the protected passkey to the current watch settings
+over an independently proved maintenance connection before writing.
+
+Open only Linux's HCI MONITOR channel with startup `CAP_NET_RAW` on an ordinary
+account, then irreversibly clear effective, permitted, inheritable and ambient
+capabilities and verify `NoNewPrivileges` before reading private profiles or
+keys. A successful bind uses the exact MONITOR sockaddr with `HCI_DEV_NONE`;
+kernel socket family/type/protocol checks verify the socket kind. Linux
+`getsockname` can return `EBADFD` for this device-independent channel, so it is not
+a channel test. No RAW, USER, CONTROL or transmit route is opened. Every retained
+selected-adapter record reaches flushed NAS storage before proof decoding.
+
+First run a read-only preflight. It must establish a fresh exact-key connection,
+verify current settings and installed source, and measure several guarded UART
+reads. Record a conservative bounded maintenance deadline in the NAS plan; the
+default 600-second installer deadline remains unchanged. The explicit installer
+accepts one printable REPL line with a leading echo-suppression byte and one final
+LF. It performs full controller/key verification before the first chunk,
+immediately before the terminating chunk and after the reply. Intermediate chunks
+still drain durable HCI events and verify the same client and live security.
+Embedded line endings or terminal controls are rejected before transmission.
+
+Stop and disable only the owned prior user reader. Record a one-shot intent
+before the existing byte-verified one-file installer writes the candidate. Keep
+any incomplete staging file and both NAS source variants for reconciliation.
+Publish the matching NAS profile/security only after the installed target has
+passed its recorded integrity verification. If normal activation is separately authorised, preserve
+its own intent before one guarded native `load()` equivalent to Settings Back.
+A lost reply requires fresh read-only reconciliation; it does not permit an
+automatic second activation. Watch histories remain intact throughout.
+
+If a long transfer is deliberately cancelled after staging, signal only the
+identified commissioning process and wait for its terminal NAS cancellation
+receipt, process exit and operation-lock release. Preserve the existing stage
+and source originals. A separate read-only reconciliation uses a fresh proved
+connection to inspect bounded target/stage lengths and native SHA-256 hashes.
+It sends no write or load command.
+
+A separately reviewed completion can avoid repeating the upload. It records a
+new one-shot intent, then rechecks model, firmware, native loader and both hashes
+inside one guarded RPC. If the target already equals the approved candidate, it
+does not write it. Otherwise, it writes only when the target still equals the
+immutable prior and the complete stage equals the approved candidate. It then
+verifies the installed length and native SHA-256 before publishing the exact
+proposed NAS profile/security. Any unknown target or changed stage stops the
+operation. Normal activation is permitted only when no earlier reload intent
+exists. Receipts explicitly distinguish `authenticated_native_sha256` from full
+byte readback and set `full_byte_readback_performed:false` for this path. The
+original default installer's byte-for-byte checks are unchanged.
+
+Before publishing the distinct `health-monitor-bangle-stored-key.service`, obtain
+a fresh activation receipt confirming source/hash, current boot cache, the
+selected proof mode, pairing lock, per-connection API authorization and the stock
+logger's reviewed state. Verify the receipt hash and plan/version binding.
+Publish only the reviewed system-unit bytes without overwriting an existing
+unit. Verify the old user reader is disabled with no PID, the new process uses
+the ordinary account with zero remaining capabilities, and only one reader owns
+the operation. Its writable paths are the verified NAS data root and the private
+volatile directory used for empty operational lock files; code stays read-only.
+
+Acceptance requires a durable NAS sync with exact acknowledgement and a second
+fresh automatic connection, in addition to the earlier parser/health-event
+evidence. Check timestamp handling and deduplication without inventing clock
+anchors for older sessions. Keep the existing `sync-status.json` interface and
+update any private observer's exact unit reference. Preserved monthly stock
+files still require separate decoding and reconciliation before they can be
+described as imported database history.
 
 ## 5. User-controlled activation and collector verification
 
