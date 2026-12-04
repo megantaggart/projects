@@ -106,6 +106,7 @@ not open the Pis to ordinary cluster application placement.
 - [x] Move Audiobookshelf to K3s with one active writer and verify a controlled stopped-owner restore on the other NAS-capable host. Confirm serving and byte-range responses through its dedicated and original addresses.
 - [x] Implement controller convergence and host process checks before stateful owner handover or Docker rollback. This is explicit recovery after confirmed source shutdown, not automatic takeover of an isolated writer.
 - [x] Complete downloader replacement acceptance: restored core state, actual legal NAS transfer and cleanup, plugin search, maintenance cycle, recurring backup and dedicated LAN access. Retain all five old Docker containers stopped with restart disabled; see [downloader migration](docs/qbittorrent-migration.md).
+- [x] Resolve downloader LAN authentication bypass with the requested normal login, preserved maintenance/queue/settings and healthy before/after NAS backups. Clear both known-bypass latches only after fresh external LAN denial and authenticated login succeed; see [authentication acceptance](docs/qbittorrent-migration.md#lan-authentication-and-credentials).
 - [ ] Add checked Dell PCs and other machines as workers one at a time.
 - [x] Identify the existing Home Assistant OS installation and connect operational alarms without moving its host.
 - [ ] Plan any Home Assistant host migration separately.
@@ -123,7 +124,8 @@ Required Double VPN is accepted on all five hosts. The read-only health dashboar
 now runs with two replicas and its original URL uses a protected direct relay;
 the old container is stopped for rollback. Replicated monitoring and the alarm
 wall are live. The Bluetooth collector has a retained timeout warning, visible on
-the wall; a new genuine weigh-in must confirm radio-to-database recovery.
+the wall; its independent repair remains in progress, and a new genuine weigh-in
+must confirm radio-to-database recovery.
 
 Dedicated LAN entry points are active for health, alarms, Audiobookshelf and the downloader.
 The health/alarm announcer-withdrawal test passed with one sampled health timeout;
@@ -131,7 +133,14 @@ it did not power off a host. Audiobookshelf has one K3s writer and passed a
 controlled restore to another host, with consistent NAS backups. The downloader
 has a single K3s core writer and a separate stateless search pair. Its live
 download, search, maintenance and backup checks passed; the old Docker stack is
-stopped and retained for explicit rollback. Cross-host downloader restoration
+stopped and retained for explicit rollback. The 4 December authentication repair
+passed external root200, cookie-free API403 and fresh normal login/API200; both
+observer bypass latches are clear. Native password administration used a
+controlled same-owner restart; the later bypass-only change required no restart.
+The new NAS-only credential has strict persistent read-only CIFS directory views
+on the GPU host and cp01, with intended-user access and unrelated-user denial
+verified. Cold-boot and physical NAS-outage drills remain separate.
+Cross-host downloader restoration
 remains a separate drill, and stateful recovery still requires confirmed fencing.
 Home Assistant has the native alarm dashboard, and the Dell HDMI kiosk runs the
 independent wall. USB pen input remains a physical check.

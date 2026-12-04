@@ -19,9 +19,10 @@ Include forwarded Docker/K3s traffic, DNS and IPv6 in acceptance checks. See the
 
 The existing downloader VPN was inspected read-only on 3 December 2026. Its
 Gluetun container reported healthy, configured for NordVPN, OpenVPN UDP and the
-Double VPN server category. Credentials are supplied by mounted secret files.
+Double VPN server category. Its credentials were supplied by mounted secret files.
 Configuration and container health alone do not prove both hops or leak freedom.
-The inspection made no downloader changes; host rollout is tracked separately.
+That inspection made no downloader changes. The accepted K3s replacement now
+uses the required host Double VPN; the old Docker stack is retained stopped.
 
 ## Initial alarms
 
@@ -71,7 +72,11 @@ from the same origin's static root as well as a responding version API; Host
 validation failures cannot become false healthy status. A working frontend with
 an unauthenticated API produces a distinct policy warning. A confirmed external
 LAN bypass stays flagged when node-origin traffic receives a denial; clearing
-that known fault requires a new external LAN check.
+that known fault requires fresh external LAN denial and a successful normal
+password login. Both observers' known-bypass latches were cleared on 4 December
+2026 after root200, cookie-free API403 and fresh authenticated API200 were proved
+from the LAN. Queue/settings, maintenance and healthy NAS backups were preserved;
+see [downloader authentication acceptance](docs/qbittorrent-migration.md).
 Recurring downloader and active Audiobookshelf-owner backups also
 publish monitored receipts.
 See [continuous availability checks](docs/availability-checks.md).
@@ -84,12 +89,14 @@ not an all-clear and no collector warning was manually cleared. Later service
 backup adapters and their current owners are recorded in private NAS acceptance
 records.
 
-The final expanded checkpoint had 36 of 36 fresh receipts and seven healthy
+The later pre-repair checkpoint had 36 of 36 fresh receipts and seven healthy
 scrapes, with two Ready replicas each of the wall, Prometheus and Alertmanager.
 Both the standalone wall and native HA panel showed two real warnings: the
-retained collector fault and the downloader's existing unauthenticated LAN API.
-There were no critical or unknown alarms at that checkpoint. This is current
-adapter coverage, not proof that every desired alarm below is implemented.
+retained collector fault and the downloader's then-unauthenticated LAN API.
+There were no critical or unknown alarms at that checkpoint. The downloader
+warning has since been resolved as described above. The collector's independent
+repair remains in progress, so this does not establish an overall green wall.
+This is current adapter coverage, not proof that every desired alarm below is implemented.
 
 The following shared-wall adapters are still pending:
 

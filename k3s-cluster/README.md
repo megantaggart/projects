@@ -3,7 +3,7 @@
 Build a home cluster that keeps shared services available when one machine is
 lost, then migrate existing services in small, tested steps.
 
-The 3 December rollout adds [required double VPN](VPN.md),
+The 3 December rollout added [required double VPN](VPN.md),
 [shared operational alarms](MONITORING.md) and
 [service-specific recovery policies](service-policies.json). The alarm wall and
 read-only health dashboard now run with replicas on distinct application hosts.
@@ -53,6 +53,9 @@ active writer, consistent quarter-hour NAS backups and bounded retention.
 The downloader has one active
 core writer and a separate stateless browser/Tor search pair. A bounded legal
 transfer to NAS, an actual plugin search and a normal maintenance cycle passed.
+On 4 December, external LAN denial and a fresh normal password login verified
+the downloader authentication repair. Both observer bypass latches were cleared;
+queue/settings, maintenance and healthy NAS backups were preserved.
 See [its recovery guide](docs/qbittorrent-migration.md) for the exact acceptance
 and controlled recovery limits. Other retained applications remain in Docker
 until their individual migrations pass acceptance.
@@ -61,7 +64,7 @@ All five hosts have passed required Double VPN acceptance with direct LAN access
 restricted direct APT updates and no ordinary Internet fallback. Replicated
 monitoring and the operational wall are live. Its collector warning remains
 visible until a genuine capture establishes recovery; infrastructure acceptance
-does not substitute for a new weigh-in.
+does not substitute for a new weigh-in. The collector's independent repair is in progress.
 
 Both Pis run Raspberry Pi OS Lite 64-bit, with memory cgroups enabled and RAM-only
 compressed swap. Kodi and Bluetooth capture restart alongside K3s. The moved

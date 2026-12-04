@@ -45,6 +45,32 @@ fenced. Pod deletion and lease expiry do not prove a writer stopped. Automatic
 cross-host application takeover is not implemented. Losing recent queue/progress
 changes or requiring a recheck is acceptable; losing downloaded content is not.
 
+## LAN authentication and credentials
+
+The LAN authentication bypass was resolved on 4 December 2026. A fresh external
+LAN client received root HTTP200 and unauthenticated API403, then completed a
+normal login with the user-requested credentials and received authenticated
+API200. Both observers' known-LAN-bypass latches were cleared only after this
+external proof. The credential values remain private.
+
+The requested password required manual source-compatible native configuration
+administration because the API password setter rejected its length. The pure
+PBKDF2 helper supports modern `[WebUI]` and legacy `[Preferences]` layouts,
+changes only the password record and preserves all other configuration bytes.
+That password rotation used a controlled zero-owner stop and same-owner restart.
+The later API change disabled only the two authentication-bypass booleans and
+required no restart. Fresh login, the normal maintenance flow, queue and unrelated
+settings were preserved; before/after NAS backups were healthy. The retained
+Docker stack's original credential file was not changed.
+
+The replacement plaintext credential remains NAS-only behind a dedicated
+read-only CIFS overlay on its canonical directory. The GPU host and cp01 both
+verified file mode 0600, directory mode 0700, intended UID1000 access and denial
+to the unrelated nobody UID. Persistent automounts cover the broad pathname;
+existing protected bootstrap credentials are reused only by file reference.
+The replacement application credential has no local or Kubernetes Secret copy.
+Persistence is configured, but no cold-boot or physical NAS-outage drill was performed.
+
 ## Search endpoint semantics
 
 Only the retained browser-backed plugin's HTTP helper origin moves to the
@@ -88,11 +114,11 @@ timestamp, status and counts. Backup success and app availability are separate.
 Observers check the fixed static root and unauthenticated version endpoint
 without credentials, cookies, redirects or reading API bodies. Availability needs
 root HTTP200 as well as API200/401/403; authentication-policy health needs root200
-and API401/403. Host-validation failure must not appear healthy. The accepted LAN
-address still returns unauthenticated API200 from an external LAN client, so the
-existing authentication-policy warning remains. Node-origin responses alone do
-not establish external LAN authentication. Host validation, CSRF and authentication
-policy were preserved; only the new LAN alias was appended to the domain list.
+and API401/403. Host-validation failure must not appear healthy. The earlier
+external LAN API200 warning was resolved by the fresh denial and normal-login
+proof above. Node-origin responses alone do not establish external LAN
+authentication. Host validation and CSRF remain enabled; the new LAN alias was
+the only domain-list addition.
 
 ## Acceptance and rollback
 

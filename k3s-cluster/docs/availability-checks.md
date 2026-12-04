@@ -26,7 +26,7 @@ root must return 200, and the version API must respond with 200, 401 or 403,
 before availability is healthy. A Host-validation failure returning 401 on both
 paths is therefore an outage rather than a false all-clear. A separate
 authentication-policy receipt is healthy only for API status 401 or 403. The
-existing unauthenticated LAN bypass therefore raises a clear policy warning
+presence of an unauthenticated LAN bypass therefore raises a clear policy warning
 without falsely reporting a service outage. These checks do not verify a book
 stream, torrent transfer, external peer connectivity or download completion.
 Availability and authentication use one shared version-API observation per URL
@@ -35,12 +35,16 @@ contradict a successful authentication-denial response
 from a separate request and create a false bypass warning.
 
 Node-origin traffic can receive a different authentication response from a real
-LAN client. The current external LAN check returned API 200 while both cluster
-observers received 403. Their authentication source therefore carries the
-explicit `known_lan_authentication_bypass` flag, backed by the external acceptance
-on NAS. This keeps the known policy warning visible; a node's denial cannot clear
-it. Clear that flag only after a new external LAN check confirms the bypass is
-resolved. Endpoint availability continues to be measured on every poll.
+LAN client. Before the repair, an external LAN check returned API200 while both
+cluster observers received 403. Their authentication sources therefore carried
+the explicit `known_lan_authentication_bypass` flag, backed by external evidence
+on NAS; a node's denial could not clear that known warning. On 4 December 2026,
+a fresh external LAN check proved root200, cookie-free API403 and a fresh normal
+password login with authenticated API200. Only then were both observers' flags
+cleared. Future clearing likewise requires fresh external denial and successful
+normal login. Endpoint availability continues to be measured on every poll.
+The collector's independent repair remains in progress; this authentication
+acceptance does not establish an overall green wall.
 
 `tools/availability_node.py` installs the bounded oneshot and receipt sources.
 `tools/upgrade_availability_probe.py` updates only its executable after saving
