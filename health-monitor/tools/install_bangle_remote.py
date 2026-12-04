@@ -10,9 +10,11 @@ from pathlib import Path
 import subprocess
 
 try:
-    from .bangle_remote import DEFAULT_HOST, run_remote, valid_host
+    from .bangle_remote import (DEFAULT_HOST, INSTALL_TRANSPORT_TIMEOUT_SECONDS,
+                                INSTALL_WORKER_TIMEOUT_SECONDS, run_remote, valid_host)
 except ImportError:
-    from bangle_remote import DEFAULT_HOST, run_remote, valid_host
+    from bangle_remote import (DEFAULT_HOST, INSTALL_TRANSPORT_TIMEOUT_SECONDS,
+                              INSTALL_WORKER_TIMEOUT_SECONDS, run_remote, valid_host)
 
 
 def main(argv=None):
@@ -34,9 +36,11 @@ def main(argv=None):
     mode='pair' if args.pair else 'audit' if args.audit else 'install' if args.install else 'plan'
     try:
         payload={'files':files,'mode':mode}
+        if mode == 'install':
+            payload['timeout'] = INSTALL_WORKER_TIMEOUT_SECONDS
         if args.profile_variant:
             payload['profile_variant']=True
-        return run_remote(payload,'install',args.host,270)
+        return run_remote(payload,'install',args.host,INSTALL_TRANSPORT_TIMEOUT_SECONDS if mode == 'install' else 270)
     except Exception:
         print(json.dumps({'status':'install_check_failed','details_saved_on_nas':False}));return 1
 

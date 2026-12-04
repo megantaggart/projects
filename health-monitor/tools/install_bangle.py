@@ -36,6 +36,7 @@ BLOCK = 128
 MAX_AUDIT_FILES = 64
 MAX_AUDIT_FILE_BYTES = 4096
 MAX_AUDIT_TOTAL_BYTES = 65536
+INSTALL_TIMEOUT_SECONDS = 600
 PREFIX = b"HMIN1 "
 SECURITY = "var q=NRF.getSecurityStatus();if(!q.connected||!q.encrypted||!q.mitm_protected||!q.bonded)throw Error('Authenticated link required');"
 
@@ -564,7 +565,7 @@ async def run(mode, source=None, *, profile_variant=False):
         with watch_operation_lock() if mode == "pair" else nullcontext():
             operation = (pair_watch(root, profile, security, controller, directory) if mode == "pair"
                          else install_watch(root, profile, controller, raw, directory, audit=mode == "audit"))
-            result = await asyncio.wait_for(operation, 180)
+            result = await asyncio.wait_for(operation, INSTALL_TIMEOUT_SECONDS if mode == "install" else 180)
         save_json(directory / "result.json", {"status": result, "finished_at": now()})
         return {"status": result, "details_saved_on_nas": True}
     except BaseException as error:

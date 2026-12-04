@@ -6,9 +6,29 @@ import subprocess
 import unittest
 from unittest.mock import patch
 from tools import install_bangle_remote
+from tools import bangle_remote, install_bangle
 
 
 class InstallerWrapperTests(unittest.TestCase):
+    def test_install_deadlines_preserve_inner_byte_verification_budget(self):
+        namespace={}
+        exec(bangle_remote.FUNCTIONS,namespace)
+        for mode in ('plan','pair','audit','install'):
+            with patch.object(install_bangle_remote,'run_remote',return_value=0) as run:
+                self.assertEqual(install_bangle_remote.main(['--'+mode]),0)
+            payload,_,_,transport=run.call_args.args
+            arguments,process=namespace['installer_arguments'](payload)
+            self.assertEqual(arguments,[] if mode=='plan' else ['--'+mode])
+            if mode=='install':
+                self.assertEqual(install_bangle.INSTALL_TIMEOUT_SECONDS,600)
+                self.assertLess(install_bangle.INSTALL_TIMEOUT_SECONDS,process)
+                self.assertLess(process,payload['timeout'])
+                self.assertLess(payload['timeout']+45,transport)
+            else:
+                self.assertEqual(process,210)
+                self.assertNotIn('timeout',payload)
+                self.assertEqual(transport,270)
+
     def test_profile_configuration_is_explicit_and_never_applies_to_pair_or_audit(self):
         for arguments in (['--plan', '--profile-variant'], ['--install', '--profile-variant']):
             with patch.object(install_bangle_remote, 'run_remote', return_value=0) as run:

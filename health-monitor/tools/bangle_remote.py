@@ -8,6 +8,9 @@ import subprocess
 
 
 DEFAULT_HOST = "k3s-cp-03.home.arpa"
+INSTALL_PROCESS_TIMEOUT_SECONDS = 630
+INSTALL_WORKER_TIMEOUT_SECONDS = 660
+INSTALL_TRANSPORT_TIMEOUT_SECONDS = 720
 CHECK_STATUSES = {"preflight_ready", "dependencies_missing", "profile_prepared", "discovery_saved",
                   "capture_saved", "idle_identified", "capture_failed", "reconnect_limit_reached", "check_failed"}
 INSTALL_STATUSES = {"install_plan_prepared", "already_authenticated", "authenticated_pairing_saved_on_nas",
@@ -26,7 +29,7 @@ assert (_group / 'memory.swap.current').read_text().strip() == '0'
 assert os.geteuid() != 0
 '''
 
-FUNCTIONS = r'''
+FUNCTIONS = f'INSTALL_PROCESS_TIMEOUT_SECONDS = {INSTALL_PROCESS_TIMEOUT_SECONDS!r}\n' + r'''
 import hashlib, json, os, pathlib, re, shlex, subprocess, sys, traceback
 
 def validate_runtime(properties, current_uid, account_uid, executable_check):
@@ -102,6 +105,19 @@ def checker_arguments(payload):
         raise ValueError('Unsafe checker operation or deadline')
     return arguments, payload['timeout']
 
+def installer_arguments(payload):
+    if payload.get('mode') not in {'plan', 'pair', 'audit', 'install'}:
+        raise ValueError('Unknown installer mode')
+    arguments = [] if payload['mode'] == 'plan' else ['--' + payload['mode']]
+    timeout = INSTALL_PROCESS_TIMEOUT_SECONDS if payload['mode'] == 'install' else 210
+    if type(payload.get('profile_variant', False)) is not bool:
+        raise ValueError('Profile variant permission must be boolean')
+    if payload.get('profile_variant'):
+        if payload['mode'] not in {'plan', 'install'}:
+            raise ValueError('Profile variant is not an audit or pairing action')
+        arguments.append('--profile-variant')
+    return arguments, timeout
+
 def execute(payload, kind, app, statuses):
     interpreter, gateway = runtime()
     prefix = 'healthdb/' if kind == 'install' else ''
@@ -119,15 +135,7 @@ def execute(payload, kind, app, statuses):
     if kind == 'check':
         arguments, timeout = checker_arguments(payload)
     else:
-        if payload.get('mode') not in {'plan', 'pair', 'audit', 'install'}:
-            raise ValueError('Unknown installer mode')
-        arguments, timeout = ([] if payload['mode'] == 'plan' else ['--' + payload['mode']]), 210
-        if type(payload.get('profile_variant', False)) is not bool:
-            raise ValueError('Profile variant permission must be boolean')
-        if payload.get('profile_variant'):
-            if payload['mode'] not in {'plan', 'install'}:
-                raise ValueError('Profile variant is not an audit or pairing action')
-            arguments.append('--profile-variant')
+        arguments, timeout = installer_arguments(payload)
     bootstrap = {'__name__': 'nas_storage_bootstrap'}
     exec(payload['files'][prefix + 'storage.py'], bootstrap)
     root, guard = bootstrap['data_root'](), bootstrap['require_nas_path']

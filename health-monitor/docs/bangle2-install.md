@@ -187,7 +187,10 @@ also accepts a generic NAS `--source` path to the reviewed `healthmon.boot.js`;
 it cannot select another destination filename. The command
 line contains no address, serial number or passkey. Limits are 16 KiB new code,
 32 KiB prior code, 128-byte Storage blocks, 20-byte awaited UART writes and a
-180-second operation deadline plus bounded cleanup. Insufficient flash, an
+600-second installation deadline plus bounded cleanup. Audit and pairing retain
+their 180-second operation limits. The longer installation bound allows for
+Bluetooth transfer and durable NAS readbacks without skipping either check.
+Insufficient flash, an
 unexpected response, a changed target, NAS failure or a byte mismatch stops the
 operation. Notification bytes and clocks are flushed to NAS before decoding.
 
