@@ -23,7 +23,7 @@ import uuid
 from .bangle import SCHEMA, parse_bangle
 from .bangle_transport import (ExportAssembler, FrameDecoder, UART_NOTIFY, UART_SERVICE,
                                UART_WRITE, command, security_command, write_chunks)
-from .bangle_agent import reconnect_agent, wait_authenticated, watch_operation_lock
+from .bangle_agent import reconnect_agent, wait_authenticated, watch_operation_lock, security_mode, validate_link_security, STORED_KEY_MODE
 from .bluetooth_adapter import require_identity, resolve_identity
 from .gateway_paths import bluetooth_directory, bluetooth_receipt, gateway_name
 from .storage import data_root, require_nas_path
@@ -165,15 +165,17 @@ async def discover(seconds):
     return {"status": "discovery_saved", "details_saved_on_nas": True}
 
 
-def validate_info(info, profile):
+def validate_info(info, profile, link_proof=None):
     security = info.get("link_security", {}) if isinstance(info, dict) else {}
     if (not isinstance(info, dict) or info.get("schema") != SCHEMA or info.get("hardware") != "BANGLEJS2"
             or info.get("firmware") != profile["confirmed_firmware"]
             or info.get("logger_version") != profile["confirmed_logger_version"]
             or not isinstance(security, dict)
-            or any(security.get(key) is not True for key in
-                   ("connected", "encrypted", "mitm_protected", "bonded"))):
+            or info.get('security_proof_mode','bonded') != security_mode(profile)):
         raise ValueError("Actual logger, firmware or authenticated link differs from the confirmed profile")
+    validate_link_security(security,profile,link_proof)
+    if security_mode(profile)==STORED_KEY_MODE and (info.get('link_authorized') is not True or info.get('pairing_locked') is not True):
+        raise ValueError('Stored-key watch authorization and pairing lock are required')
     if (info.get("mode") not in ("live_only", "bounded_backlog_and_live")
             or (profile.get("temporary_backlog_allowed") is not True and info.get("mode") != "live_only")):
         raise ValueError("Actual watch storage mode differs from the private storage choice")

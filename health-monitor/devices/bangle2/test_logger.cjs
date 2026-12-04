@@ -547,10 +547,10 @@ test("stored-key mode rejects foreign peers, missing flags and unsafe pairing op
 });
 
 test("stored-key pairing lock preserves reviewed options and strict mode stays unchanged", () => {
-  const options = {...STORED_CFG.securityOptions, privacy:{mode:"off"}, lesc:true};
+  const options = {...STORED_CFG.securityOptions, privacy:{mode:"off"}, lesc:true, keyboard:false};
   const w = watch({...STORED_CFG, securityOptions:options}, {...AUTH, bonded:false});
   assert.deepEqual(w.securityChanges, [options]);
-  assert.deepEqual(options, {...STORED_CFG.securityOptions, privacy:{mode:"off"}, lesc:true});
+  assert.deepEqual(options, {...STORED_CFG.securityOptions, privacy:{mode:"off"}, lesc:true, keyboard:false});
   const strict = watch({...CFG, securityOptions:options});
   assert.deepEqual(strict.securityChanges, []);
   strict.api.authorizeStoredKey(PROOF_ID);

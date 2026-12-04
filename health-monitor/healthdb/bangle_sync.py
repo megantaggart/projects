@@ -31,7 +31,8 @@ from .bangle import JSONNumber, SCHEMA, VERSION, decode_json, parse_bangle
 from .bangle_capture import (bond_saved_on_nas, load_profile, preserve_bytes,
                              require_bluetooth_nas_storage, save_json)
 from .bangle_transport import FrameDecoder, UART_NOTIFY, UART_WRITE, security_command, write_chunks
-from .bangle_agent import reconnect_agent, wait_authenticated, watch_operation_lock
+from .bangle_agent import (reconnect_agent, wait_authenticated, watch_operation_lock,
+                           security_mode, validate_link_security, STORED_KEY_MODE)
 from .bluetooth_adapter import require_identity, resolve_identity
 from .gateway_paths import gateway_name
 from .storage import data_root, default_database, require_nas_path
@@ -94,9 +95,10 @@ def validate_profile(profile):
             or any(profile.get(key) is not True for key in
                    ("automatic_sync_allowed", "temporary_backlog_allowed", "clock_sync_allowed"))):
         raise ValueError("Confirmed watch, gateway, logger and explicit sync/storage/clock permissions are required")
+    security_mode(profile)
 
 
-def validate_info(info, profile):
+def validate_info(info, profile, link_proof=None):
     security = info.get("link_security", {}) if isinstance(info, dict) else {}
     if (not isinstance(info, dict) or info.get("kind") != "info"
             or info.get("schema") != SCHEMA or info.get("hardware") != "BANGLEJS2"
@@ -106,10 +108,12 @@ def validate_info(info, profile):
             or info.get("trusted_host_configured") is not True
             or info.get("time_sync_enabled") is not True
             or not isinstance(security, dict)
-            or any(security.get(key) is not True for key in
-                   ("connected", "encrypted", "mitm_protected", "bonded"))
+            or info.get('security_proof_mode','bonded') != security_mode(profile)
             or not SESSION.fullmatch(info.get("session_id") or "")):
         raise ValueError("Actual authenticated logger, trusted host or storage mode is not verified")
+    validate_link_security(security,profile,link_proof)
+    if security_mode(profile)==STORED_KEY_MODE and (info.get('link_authorized') is not True or info.get('pairing_locked') is not True):
+        raise ValueError('Stored-key watch authorization and pairing lock are required')
     integer(info.get("watch_epoch_ms"), minimum=0)
     integer(info.get("next_seq"))
     integer(info.get("max_files"), minimum=1, maximum=MAX_FILES)
@@ -197,6 +201,8 @@ def build_command(action, request_id, **options):
         if options:
             raise ValueError("Security metadata accepts no options")
         return security_command(request_id)
+    if action=='authorizeStoredKey' and options:
+        raise ValueError('Stored-key authorization accepts only its request identity')
     args = [request_id]
     if action in ("read", "ack"):
         name = options.get("name")
@@ -214,7 +220,7 @@ def build_command(action, request_id, **options):
         if type(epoch) not in (float, int) or not math.isfinite(epoch) or not 1577836800 <= epoch <= 4102444800:
             raise ValueError("Clock correction must be a bounded host epoch")
         args.append(epoch)
-    elif action not in ("info", "list", "seal"):
+    elif action not in ("info", "list", "seal", "authorizeStoredKey"):
         raise ValueError("Unrecognised sync operation")
     return ("\x10global.HMON." + action + "(" + ",".join(json.dumps(x, ensure_ascii=True) for x in args)
             + ");\n").encode("ascii")
@@ -237,13 +243,15 @@ def _protocol_numbers(value):
 
 class DurableUART:
     """Single-flight RPC; each raw notification and receive time fsync first."""
-    def __init__(self, client, directory, identity_check, *, queue_size=128):
+    def __init__(self, client, directory, identity_check, *, queue_size=128, link_proof=None):
         self.client, self.directory, self.identity_check = client, require_nas_path(directory), identity_check
         self.queue = asyncio.Queue(maxsize=queue_size)
         self.decoder, self.lock = FrameDecoder(), asyncio.Lock()
         self.waiting, self.worker, self.handle = None, None, None
         self.failure = None
         self.bytes_received = self.notifications = 0
+        self.link_proof = link_proof
+        self._live_security = None
 
     async def start(self):
         self.directory.mkdir(parents=True, exist_ok=False)
@@ -296,14 +304,20 @@ class DurableUART:
             if self.failure or self.worker is None or self.worker.done():
                 raise RuntimeError("Watch notification persistence is not healthy")
             await self.identity_check()
+            if self.link_proof is not None and action != 'security':
+                if self._live_security is None:
+                    raise ValueError('Independent security handshake must precede watch data')
+                await self.link_proof.authorize(self.client,self._live_security)
             request_id = uuid.uuid4().hex
             expected = {"info": "info", "list": "manifest", "read": "chunk", "seal": "manifest",
-                        "ack": "ack", "syncTime": "time_sync", "security": "security"}[action]
+                        "ack": "ack", "syncTime": "time_sync", "security": "security", "authorizeStoredKey":"link_authorized"}[action]
             future = asyncio.get_running_loop().create_future()
             self.waiting = (request_id, expected, future)
             try:
                 for part in write_chunks(build_command(action, request_id, **options)):
                     await self.identity_check()
+                    if self.link_proof is not None and action != 'security':
+                        await self.link_proof.authorize(self.client,self._live_security)
                     await asyncio.wait_for(self.client.write_gatt_char(UART_WRITE, part, response=True), 5)
                 done, _ = await asyncio.wait((future, self.worker), timeout=35 if action == "ack" else 10,
                                              return_when=asyncio.FIRST_COMPLETED)
@@ -317,6 +331,16 @@ class DurableUART:
                 result = future.result()
                 if result.get("kind") == "error":
                     raise ValueError("Watch rejected sync operation")
+                if action == 'security':
+                    self._live_security = {key:result.get(key) for key in ('connected','encrypted','mitm_protected','bonded')}
+                elif self.link_proof is not None:
+                    if action in ('authorizeStoredKey','info'):
+                        if (result.get('security_proof_mode')!=STORED_KEY_MODE or result.get('pairing_locked') is not True):
+                            raise ValueError('Stored-key watch authorization was not confirmed')
+                        self._live_security=result.get('link_security',{})
+                    # Observe queued disconnect/pair/drop and key changes before
+                    # accepting a reply or advancing toward an ACK.
+                    await self.link_proof.authorize(self.client,self._live_security)
                 return result
             finally:
                 self.waiting = None
@@ -559,7 +583,7 @@ async def sync_cycle(rpc, root, profile, directory, *, clock_probe=host_time_sta
     initial_host = await asyncio.to_thread(clock_probe)
     initial_started = monotonic()
     info = await rpc.request("info")
-    validate_info(info, profile)
+    validate_info(info, profile, getattr(rpc,'link_proof',None))
     if handshake_complete is not None:
         await handshake_complete()
     initial_finished = monotonic()
@@ -621,7 +645,7 @@ async def sync_cycle(rpc, root, profile, directory, *, clock_probe=host_time_sta
     info_started = monotonic()
     after = await rpc.request("info")
     info_finished = monotonic()
-    validate_info(after, profile)
+    validate_info(after, profile, getattr(rpc,'link_proof',None))
     host_after = await asyncio.to_thread(clock_probe)
     _record_info(root, directory, "after-clock-info.json", after)
     clock_receipt.update(after=after, reply=changed, host_after=host_after,
@@ -723,7 +747,7 @@ async def sync_cycle(rpc, root, profile, directory, *, clock_probe=host_time_sta
     if any(not item["active"] for item in remaining):
         raise ValueError("Closed watch backlog remains after sync")
     final_info = await rpc.request("info")
-    validate_info(final_info, profile)
+    validate_info(final_info, profile, getattr(rpc,'link_proof',None))
     _record_info(root, directory, "final-info.json", final_info)
     if final_info["backlog_stopped"]:
         raise ValueError("Watch backlog remains stopped")
@@ -813,12 +837,36 @@ async def preflight():
     return {"status": "sync_preflight_ready", "details_saved_on_nas": True}
 
 
-async def sync_once(*, scan_seconds=15):
+async def require_disconnected_target(profile,controller):
+    """A proof operation cannot attach to an earlier physical connection."""
+    from dbus_fast import BusType
+    from dbus_fast.aio import MessageBus
+    bus=await MessageBus(bus_type=BusType.SYSTEM).connect()
+    try:
+        path='/org/bluez/'+controller['name']+'/dev_'+profile['address'].upper().replace(':','_')
+        tree=await asyncio.wait_for(bus.introspect('org.bluez',path),5)
+        props=bus.get_proxy_object('org.bluez',path,tree).get_interface('org.freedesktop.DBus.Properties')
+        for _ in range(20):
+            connected=(await asyncio.wait_for(props.call_get('org.bluez.Device1','Connected'),5)).value
+            if connected is False:
+                return
+            if connected is not True:
+                raise ValueError('Explicit disconnected target state is required')
+            await asyncio.sleep(.25)
+        raise ValueError('Stored-key proof requires a fresh disconnected target')
+    finally:
+        bus.disconnect()
+
+
+async def sync_once(*, scan_seconds=15, link_monitor=None):
     protect_runtime()
     root = data_root()
     require_bluetooth_nas_storage(root)
     profile = load_profile(root)
     validate_profile(profile)
+    stored_key=security_mode(profile)==STORED_KEY_MODE
+    if stored_key != (link_monitor is not None):
+        raise ValueError('Stored-key profile and receive-only monitor must agree')
     controller = await resolve_identity(profile)
 
     async def identity():
@@ -838,19 +886,36 @@ async def sync_once(*, scan_seconds=15):
         device = await asyncio.wait_for(found, scan_seconds)
     with radio_operation_lock():
         await identity()
-        client = BleakClient(device, pair=False, timeout=60, bluez={"adapter": controller["name"]})
+        armed=None
+        client_options={"pair":False,"timeout":60,"bluez":{"adapter":controller['name']}}
+        if stored_key:
+            def disconnected(_client):
+                if armed is not None:
+                    armed.revoke('disconnected')
+            client_options['disconnected_callback']=disconnected
+        client = BleakClient(device, **client_options)
         directory = require_nas_path(root / "devices" / "bangle2" / "sync-runs" / uuid.uuid4().hex)
-        rpc = DurableUART(client, directory / "transport", identity)
+        rpc = None
         try:
+            if stored_key:
+                await require_disconnected_target(profile,controller)
+                armed=await link_monitor.arm(root,profile,controller,client)
+                # Arm setup writes to NAS. Recheck immediately before Connect
+                # so a physical link arriving during setup cannot be adopted.
+                await require_disconnected_target(profile,controller)
+            rpc = DurableUART(client, directory / "transport", identity,link_proof=armed)
             async with AsyncExitStack() as handshake:
-                await handshake.enter_async_context(reconnect_agent(root, profile, controller, directory / "agent"))
+                if not stored_key:
+                    await handshake.enter_async_context(reconnect_agent(root, profile, controller, directory / "agent"))
                 await asyncio.wait_for(client.connect(), 60)
                 await identity()
                 notify, write = client.services.get_characteristic(UART_NOTIFY), client.services.get_characteristic(UART_WRITE)
                 if not notify or not write or "notify" not in notify.properties or "write" not in write.properties:
                     raise ValueError("The expected authenticated UART service is unavailable")
                 await rpc.start()
-                await wait_authenticated(lambda: rpc.request("security"), profile, directory / "handshake")
+                await wait_authenticated(lambda: rpc.request("security"), profile, directory / "handshake",link_proof=armed,client=client)
+                if stored_key:
+                    await rpc.request('authorizeStoredKey')
                 # Keep the default dispatcher through the first real info
                 # proof, then release it before clock/file/database work.
                 result = await asyncio.wait_for(sync_cycle(rpc, root, profile, directory / "cycle",
@@ -870,6 +935,8 @@ async def sync_once(*, scan_seconds=15):
             finally:
                 with suppress(Exception):
                     await asyncio.wait_for(client.disconnect(), 5)
+                if armed is not None:
+                    await armed.close()
 
 
 def update_status(root, previous, *, success=None, error=None, activity="waiting"):
@@ -890,13 +957,13 @@ def update_status(root, previous, *, success=None, error=None, activity="waiting
     return status
 
 
-async def serve(*, interval=300, retry_seconds=30):
+async def serve(*, interval=300, retry_seconds=30, link_monitor=None):
     protect_runtime()
     root = data_root()
     status = _json(root / "devices" / "bangle2" / "sync-status.json")
     with sync_owner(root):
         while True:
-            attempt = asyncio.create_task(sync_once())
+            attempt = asyncio.create_task(sync_once(link_monitor=link_monitor))
             try:
                 while True:
                     done, _ = await asyncio.wait((attempt,), timeout=10)
@@ -927,16 +994,21 @@ def main(argv=None):
     modes.add_argument("--preflight", action="store_true")
     modes.add_argument("--once", action="store_true")
     parser.add_argument("--interval", type=int, choices=range(30, 3601), default=300)
+    parser.add_argument('--stored-key-proof',action='store_true',help='Explicit reviewed receive-only stored-key policy')
     args = parser.parse_args(argv)
+    monitor=None
     try:
+        if args.stored_key_proof:
+            from .bangle_link_monitor import open_receive_only_monitor
+            monitor=open_receive_only_monitor()  # Drops all capabilities before private reads.
         if args.preflight:
             result = asyncio.run(preflight())
         elif args.once:
             protect_runtime()
             with sync_owner(data_root()):
-                result = asyncio.run(sync_once())
+                result = asyncio.run(sync_once(link_monitor=monitor))
         else:
-            asyncio.run(serve(interval=args.interval))
+            asyncio.run(serve(interval=args.interval,link_monitor=monitor))
             return 0
         print(json.dumps(result))
         return 0
@@ -944,6 +1016,9 @@ def main(argv=None):
         # Detailed errors are saved on NAS by the cycle/service, never echoed.
         print(json.dumps({"status": "sync_failed", "details_saved_on_nas": False}))
         return 1
+    finally:
+        if monitor is not None:
+            monitor.close()
 
 
 if __name__ == "__main__":

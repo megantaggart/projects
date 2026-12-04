@@ -294,12 +294,13 @@
   trustedHost = address(config.trustedHost);
   if (storedKeyMode && trustedHost && config.lockPairing === true) {
     var options = config.securityOptions;
-    var allowedOptions = ["passkey", "display", "mitm", "privacy", "pair", "encryptUart", "bond", "lesc"];
+    var allowedOptions = ["passkey", "display", "keyboard", "mitm", "privacy", "pair", "encryptUart", "bond", "lesc"];
     if (options && typeof options === "object" && !Array.isArray(options) &&
         typeof options.passkey === "string" && options.passkey.length === 6 &&
         !/[^0-9]/.test(options.passkey) && (options.display === true || options.display === 1) &&
         (options.mitm === true || options.mitm === 1) && options.pair === false && options.encryptUart === true &&
         (options.bond === undefined || options.bond === true || options.bond === 1) &&
+        (options.keyboard === undefined || options.keyboard === true || options.keyboard === false || options.keyboard === 0 || options.keyboard === 1) &&
         (options.lesc === undefined || options.lesc === true || options.lesc === false || options.lesc === 0 || options.lesc === 1) &&
         Object.keys(options).every(function (key) { return allowedOptions.indexOf(key) >= 0; }) &&
         typeof NRF.setSecurity === "function" && typeof NRF.on === "function") {

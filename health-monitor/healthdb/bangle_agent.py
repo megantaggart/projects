@@ -28,9 +28,30 @@ from .storage import require_nas_path
 
 
 ADDRESS = re.compile(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
+STORED_KEY_MODE = 'stored-ltk-v1'
 
 
-async def wait_authenticated(probe, profile, directory, *, timeout=15, interval=0.2):
+def security_mode(profile):
+    mode = profile.get('security_proof_mode', 'bonded')
+    if mode not in ('bonded', STORED_KEY_MODE):
+        raise ValueError('Unrecognised watch security proof mode')
+    return mode
+
+
+def validate_link_security(state, profile, link_proof=None):
+    if not isinstance(state, dict):
+        raise ValueError('Explicit live link security is required')
+    if security_mode(profile) == 'bonded':
+        if any(state.get(key) is not True for key in ('connected','encrypted','mitm_protected','bonded')):
+            raise ValueError('All four authenticated live flags are required')
+    else:
+        from .bangle_link_monitor import ArmedLinkProof
+        if not isinstance(link_proof, ArmedLinkProof):
+            raise ValueError('Independent current stored-key proof is required')
+        link_proof.validate_security(state)
+
+
+async def wait_authenticated(probe, profile, directory, *, timeout=15, interval=0.2, link_proof=None, client=None):
     """Wait only for live metadata proof while the caller keeps its agent active.
 
     A cached host bond is insufficient. No watch file/reading/clock operation is
@@ -58,6 +79,14 @@ async def wait_authenticated(probe, profile, directory, *, timeout=15, interval=
                 raise ValueError("A connected encrypted MITM link is required before waiting for bonding")
             if type(state.get("bonded")) is not bool:
                 raise ValueError("Live bonded proof must be explicit boolean metadata")
+            if security_mode(profile) == STORED_KEY_MODE:
+                from .bangle_link_monitor import ArmedLinkProof
+                if not isinstance(link_proof, ArmedLinkProof) or client is None:
+                    raise ValueError('Independent current stored-key proof is required')
+                await link_proof.wait_ready(timeout=timeout)
+                await link_proof.authorize(client, state)
+                save_json(directory / 'live-security.json', {'states':states,'verified':True,'security_proof_mode':STORED_KEY_MODE})
+                return state
             if all(state.get(key) is True for key in ("connected", "encrypted", "mitm_protected", "bonded")):
                 save_json(directory / "live-security.json", {"states": states, "verified": True})
                 return state
