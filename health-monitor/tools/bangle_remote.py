@@ -106,7 +106,7 @@ def execute(payload, kind, app, statuses):
     interpreter, gateway = runtime()
     prefix = 'healthdb/' if kind == 'install' else ''
     modules = {'__init__.py', 'storage.py', 'gateway_paths.py', 'bluetooth_adapter.py',
-               'bangle.py', 'bangle_transport.py', 'bangle_capture.py'}
+               'bangle.py', 'bangle_transport.py', 'bangle_capture.py', 'bangle_agent.py'}
     allowed = {prefix + name for name in modules}
     if kind == 'install':
         allowed |= {'tools/install_bangle.py', 'devices/bangle2/healthmon.boot.js'}

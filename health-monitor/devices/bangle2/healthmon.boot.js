@@ -15,12 +15,18 @@
   var session, name, file, seq = 0, written = 0;
   var missedLive = 0, unstored = 0, storageStopped = false, sessionIncomplete = false, busy = false, crcTable;
   var pinSet = config.trustedHost !== undefined && config.trustedHost !== null;
-  var trustedHost = address(config.trustedHost);
+  var trustedHost;
 
   function address(value) {
     if (typeof value !== "string") return null;
-    var match = /^([0-9a-f]{2}(?::[0-9a-f]{2}){5})(?: (?:public|random))?$/i.exec(value);
-    return match ? match[1].toUpperCase() : null;
+    var suffix = value.slice(-7).toLowerCase();
+    if (suffix === " public" || suffix === " random") value = value.slice(0, -7);
+    if (value.length !== 17) return null;
+    var parts = value.split(":");
+    if (parts.length !== 6 || parts.some(function (part) {
+      return part.length !== 2 || /[^0-9a-f]/i.test(part);
+    })) return null;
+    return value.toUpperCase();
   }
   function secure() {
     var status = NRF.getSecurityStatus();
@@ -36,24 +42,36 @@
     return address(peer) === trustedHost;
   }
   function asciiJSON(value) {
-    return JSON.stringify(value).replace(/[\u007f-\uffff]/g, function (c) {
-      return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4);
-    });
+    var text = JSON.stringify(value), result = "";
+    function escape(code) { return "\\u" + ("0000" + code.toString(16)).slice(-4); }
+    for (var i = 0; i < text.length; i++) {
+      var code = text.charCodeAt(i);
+      if (code > 65535) {
+        code -= 65536;
+        result += escape(55296 + (code >> 10)) + escape(56320 + (code & 1023));
+      } else result += code >= 127 ? escape(code) : text.charAt(i);
+    }
+    return result;
   }
   function send(frame) {
     if (!secure() || (pinSet && !trusted())) return false;
     Bluetooth.println("HMON1 " + asciiJSON(frame));
     return true;
   }
-  function requestId(id) { return typeof id === "string" && /^[a-zA-Z0-9_-]{1,48}$/.test(id); }
+  function requestId(id) {
+    return typeof id === "string" && id.length > 0 && id.length <= 48 && !/[^a-zA-Z0-9_-]/.test(id);
+  }
   function integer(value, low, high) {
     return typeof value === "number" && isFinite(value) && value === Math.floor(value) &&
       value >= low && value <= high;
   }
-  function validName(n) { return typeof n === "string" && /^hmon-[0-9a-f]{16}\.log$/.test(n); }
+  function validName(n) {
+    return typeof n === "string" && n.length === 25 && n.slice(0, 5) === "hmon-" &&
+      n.slice(21) === ".log" && !/[^0-9a-f]/.test(n.slice(5, 21));
+  }
   function error(id, code) { send({kind:"error", request_id:id, code:code}); }
   function files() {
-    return S.list(/^hmon-[0-9a-f]{16}\.log/, {sf:true}).map(function (n) {
+    return S.list(/^hmon-/, {sf:true}).map(function (n) {
       return n.replace(/[\x00-\x1f].*$/, "");
     }).filter(function (n, i, all) { return validName(n) && all.indexOf(n) === i; }).sort();
   }
@@ -249,6 +267,8 @@
         watch_epoch_ms:Math.round(getTime() * 1000), next_seq:seq, first_seq:0, last_seq:seq - 1});
     }
   };
+  // Espruino defines functions as it parses them, rather than hoisting them.
+  trustedHost = address(config.trustedHost);
   try { recount(); } catch (failure) { storageStopped = true; }
   begin(nextSession(), "loaded");
   Bangle.on("health", function (event) { record("health", JSON.parse(JSON.stringify(event))); });

@@ -28,7 +28,7 @@ def main(argv=None):
     if args.profile_variant and (args.pair or args.audit):
         parser.error('--profile-variant applies only to plan or install')
     project=Path(__file__).resolve().parents[1]
-    names=['healthdb/'+name+'.py' for name in ['__init__','storage','gateway_paths','bluetooth_adapter','bangle','bangle_transport','bangle_capture']]
+    names=['healthdb/'+name+'.py' for name in ['__init__','storage','gateway_paths','bluetooth_adapter','bangle','bangle_transport','bangle_capture','bangle_agent']]
     names+=['tools/install_bangle.py','devices/bangle2/healthmon.boot.js']
     files={name:(project/name).read_text(encoding='utf-8-sig') for name in names}
     mode='pair' if args.pair else 'audit' if args.audit else 'install' if args.install else 'plan'

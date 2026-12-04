@@ -1,9 +1,9 @@
 # Bangle.js 2 secure arrival installation
 
-Prepared 2026-12-02. No watch was paired, installed, reset or flashed by this work.
-The tool is runnable on the NAS radio agent after the physical gates below; real
-firmware/Settings compatibility remains an arrival check. It is separate from
-the read-only collector described in [bangle2.md](bangle2.md).
+Run the tools on the NAS radio agent after the physical gates below. Actual
+firmware, source review, installation and acceptance evidence belongs on NAS;
+this document describes the procedure rather than a particular watch's status.
+It is separate from the collector described in [bangle2.md](bangle2.md).
 
 The workstation wrappers target the current Bluetooth Pi, `k3s-cp-03.home.arpa`.
 They derive the ordinary-user Python interpreter and gateway from the active
@@ -144,10 +144,24 @@ tool stops; it does not forget either side or downgrade to make pairing succeed.
 Review that selected bond separately. If the actual firmware requests an
 unsupported association model, stop and retain the NAS failure record.
 
-The passkey is not printed or put in process arguments. After successful pairing,
-it can be removed from the NAS security profile when no further pairing attempt
-is needed; preserve the actual authenticated bond. Do not turn the watch passkey
-off as a cleanup step.
+The passkey is not printed or put in process arguments. Keep the physically
+configured value in the protected NAS security profile while automatic reconnect
+is enabled: a connection may request authenticated passkey entry even when BlueZ
+already reports a saved bond. Do not turn the watch passkey off as cleanup.
+
+For normal connections, `healthdb.bangle_agent` preserves and verifies the exact
+selected bond/cache bytes on NAS before negotiation. It registers an exact-watch
+`KeyboardOnly` agent as BlueZ's temporary default only while `connect()` runs.
+BlueZ uses the default agent for Connect-triggered authentication; the separate
+explicit Pair operation above retains its application-specific agent. Foreign
+device paths, Just Works, legacy PINs and unsolicited service authorisations are
+rejected. Unregistering or closing the agent's D-Bus connection restores BlueZ's
+preceding default; no controller setting or bond is erased or changed by the
+helper. Another active Bluetooth peer defers the attempt rather than disrupting
+it. The installer, capture and automatic sync share one operation lock; a
+separate short agent lock avoids nested locking during sync. Existing selected
+watch links can be attached and recovered after a reader crash. Saved host flags
+never replace the later live encrypted, MITM-protected and bonded UART checks.
 
 ## 4. Explicit one-file upload and exact verification
 
@@ -231,6 +245,37 @@ does not approve database import, enable a background service, validate the HRM
 or authorise watch buffering. Keep Programmable available only as required by the
 current UART collector; turning it off can disable this console protocol and
 requires a separately designed collector route.
+
+## 6. Preserve stock history before replacing its logger
+
+The separate stock tool defaults to a plan without radio access. Its explicit
+archive action preserves the installed Health and boot-updater sources, app
+metadata, optional Health settings and bounded monthly `health-YYYY-M.raw` files:
+
+```powershell
+python tools/bangle_stock_remote.py --archive
+```
+
+It reads each original twice, flushes both versions to NAS and verifies their
+readback. Monthly files can change in place, so unequal bytes or changed lengths
+mark the archive unstable; both versions remain preserved. Even matching reads
+are not a frozen device snapshot. Archiving does not decode history or import it
+into the database. Review the actual boot source against the official firmware
+and app implementation before approving any replacement.
+
+After an accepted replacement has completed at least one NAS import and exact
+acknowledgement, a separate `--disable` action may replace only `health.boot.js`
+with a reviewed no-op. It requires the private NAS approval, stable original
+archive, actual boot-source hashes, replacement source readback, authenticated
+link and verified clock/import receipts. It never removes history or changes
+app metadata. Unexpected current bytes stop the write. A lost reply leaves a NAS
+intent for explicit recovery; an unexplained no-op is not accepted as success.
+
+The disabled file needs the normal Settings **Back** activation described above
+to stop handlers already loaded in memory. `--check` verifies the boot file
+only, and reports if another writer such as App Loader restores it; it does not
+automatically rewrite the file or prove that old handlers have stopped. Keep the
+preserved original on NAS for a separately reviewed restoration if needed.
 
 Synthetic verification only:
 

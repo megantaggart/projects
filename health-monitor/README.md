@@ -109,6 +109,14 @@ Linux process, and verify that gateway's NAS-backed Bluetooth receipt. The
 default check remains an idle preflight; pairing and watch installation remain
 separate operations with physical watch confirmations.
 
+Watch reconnects retain the known passkey only in the NAS security profile.
+During connection establishment a temporary exact-watch agent answers that
+passkey, rejects other devices and unauthenticated association methods, then
+unregisters before UART data is accessed. The selected bond/cache is backed up
+and verified on NAS first. Installer, capture and sync serialize complete watch
+operations without resetting either radio; all live encrypted/MITM/bonded
+checks remain required. See [the installation procedure](docs/bangle2-install.md).
+
 Preparation for additional devices, the USB radio swap and a new strip-reader
 optical bench is in [docs/device-arrivals.md](docs/device-arrivals.md). These
 tools retain raw evidence on NAS and require physical acceptance before enabling

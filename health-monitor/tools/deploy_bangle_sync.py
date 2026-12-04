@@ -80,7 +80,7 @@ MODES = {'preflight', 'once', 'install-service'}
 STATUSES = {'sync_preflight_ready', 'sync_complete', 'sync_service_installed',
             'sync_linger_required', 'sync_timeout', 'sync_failed'}
 REQUIRED = {'healthdb/__init__.py', 'healthdb/storage.py', 'healthdb/runtime_guard.py',
-            'healthdb/gateway_paths.py', 'healthdb/bangle_capture.py',
+            'healthdb/gateway_paths.py', 'healthdb/bangle_capture.py', 'healthdb/bangle_agent.py',
             'healthdb/bangle_sync.py', 'healthdb/store.py'}
 
 def bundle_version(files):

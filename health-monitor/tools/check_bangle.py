@@ -48,7 +48,7 @@ def main(argv=None):
     timeout = (args.scan_seconds + args.capture_seconds + 90) * (args.reconnects + 1) + 30
     root = Path(__file__).resolve().parents[1]
     files = {name: (root / "healthdb" / name).read_text(encoding="utf-8-sig") for name in
-             ("__init__.py", "storage.py", "gateway_paths.py", "bluetooth_adapter.py", "bangle.py", "bangle_transport.py", "bangle_capture.py")}
+             ("__init__.py", "storage.py", "gateway_paths.py", "bluetooth_adapter.py", "bangle.py", "bangle_transport.py", "bangle_capture.py", "bangle_agent.py")}
     try:
         return run_remote({"files": files, "arguments": arguments, "timeout": timeout},
                           "check", args.host, timeout + 60)

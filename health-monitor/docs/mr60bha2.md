@@ -1,13 +1,139 @@
 # MR60BHA2 arrival preparation
 
+For a complete XIAO ESP32C6 kit, start with the factory Wi-Fi path below. Its
+USB controller console is not a raw-radar capture transport.
+
 From the Windows workstation, `python tools/check_radar_remote.py` runs the
 NAS-profile preflight on the agent without opening UART. After the physical
 checks below, `python tools/check_radar_remote.py --capture --seconds 30` runs
 the bounded capture there. The existing agent-local CLI is still available in
 the staged preparation bundle. Both read private serial identifiers from NAS.
 
-Reviewed 2026-12-02 against the official sources below. This is preparation code;
+Reviewed 2026-12-04 against the official sources below. This is preparation code;
 no radar has been identified, connected, flashed or validated by this work.
+
+## Complete kit: preserve the factory controller
+
+The complete kit already contains a Wi-Fi-capable XIAO ESP32C6. It does not need
+a dedicated Raspberry Pi or a second ESP32. Use the identified USB-C input with
+a regulated 5 V supply rated at least 1 A. The four-wire Grove expansion port is
+GPIO expansion, not a second USB connector; leave it unused during arrival.
+
+Seeed documents this provisioning path for its factory ESPHome firmware:
+
+1. Power the kit and allow about a minute for its fallback Wi-Fi hotspot.
+2. On a phone, join `seeedstudio-mr60bha2`; if necessary, choose to stay connected
+   despite the network having no Internet access.
+3. Open `http://192.168.4.1/` and enter the intended 2.4 GHz Wi-Fi credentials
+   privately on that device. Use the Wi-Fi settings, not the firmware-upload
+   function. Return the phone to its normal network afterward.
+4. Identify the resulting ESPHome advertisement/DHCP lease using a protected
+   NAS-only inventory. Do not add the sensor to Home Assistant: the collection
+   path must not place health states in the HAOS recorder or its local backups.
+
+The [Seeed connection guide](https://wiki.seeedstudio.com/ha_with_mr60bha2/)
+describes the hotspot, and the
+[published factory-project YAML](https://github.com/Seeed-Studio/xiao-esphome-projects/blob/main/projects/seeedstudio-mr60bha2-kit/seeedstudio-mr60bha2-kit.yaml)
+contains `wifi.ap` and `captive_portal`. It does not contain an Improv BLE or
+Improv serial provisioning block. The
+[ESPHome captive-portal documentation](https://esphome.io/components/captive_portal/)
+describes the one-minute fallback and manual setup address. A missing hotspot
+is an identification problem to investigate, not permission to reflash.
+
+### Check the API before subscribing to health states
+
+The reviewed public Seeed YAML has a bare `api:` block, no API encryption key,
+and an unauthenticated ESPHome OTA block. Do not infer an encrypted channel from
+the device's presence on a password-protected Wi-Fi network. The delivered
+firmware may differ, so record its actual metadata before deciding to change it.
+The same YAML configures `USB_SERIAL_JTAG` DEBUG logging; USB-C must therefore
+not be passed to the TinyFrame UART receiver on that evidence alone.
+
+Use a NAS-hosted client of the
+[ESPHome native API](https://github.com/esphome/aioesphomeapi) for direct
+collection, with an explicit per-device Noise PSK and no plaintext retry after
+an encrypted connection fails. The
+[API configuration](https://esphome.io/components/api/) supports a 32-byte
+base64 encryption key. Before subscription, verify device identity, actual
+firmware/project version, connection security and the entity descriptions.
+Metadata-only identification must not subscribe to states, request sensor logs,
+change lights/settings, reboot, or send radar commands.
+
+If the delivered firmware cannot provide the protected API, keep it unchanged
+until a controlled controller update is ready. Preserve the actual controller
+flash/configuration on NAS first, record its hash and recovery procedure, and
+keep controller firmware separate from radar-module firmware. Do not use the
+vendor web installer's Connect button as a discovery tool: the guide describes
+that action as a firmware installation. Do not update the radar merely to add
+Wi-Fi or API encryption to its separate XIAO controller.
+
+Any resulting firmware build directory, resolved YAML, secrets, flash backup,
+device inventory and full diagnostics belong on verified NAS storage. Builds
+containing credentials must not use a node's default local ESPHome directory.
+Only generic configuration templates without credentials or device identifiers
+belong in this repository.
+
+### Direct collector boundary
+
+The native-API collector is a separate transport from the raw TinyFrame tool
+below; that tool has not become an ESPHome collector. A future collector must:
+
+- Start only after checking the NAS mount and the Linux no-swap/core-dump guards;
+  read the target address and key from a protected NAS profile.
+- Preserve received API messages and entity metadata on NAS before deriving
+  observations, with host receipt time separate from unknown measurement time.
+  Do not claim API messages are the radar's original UART frames.
+- Disconnect on NAS failure, keep no local spool, and reconnect automatically
+  with bounded backoff. Mark the outage as a gap: no factory historical backlog
+  or device acknowledgement guarantee has been established.
+- Keep initial/reconnected entity states distinguishable from new measurements.
+  A subscription snapshot or unchanged value is not proof of a new sample.
+- Retain missing/invalid values and availability explicitly. Never turn a zero,
+  stale value or unavailable target into a normal physiological observation.
+- Keep estimates unreviewed, without inferred subject identity or clinical
+  alerts, until mounting, stationary single-target behaviour, timing, stale
+  data, NAS interruption and host restart have been checked.
+
+The current Seeed guide describes held last values outside the measurement
+range and possible interference. Host arrival time alone therefore cannot prove
+that a rate is fresh. Preserve that limitation instead of inventing a sensor
+timestamp or interpreting every reconnect snapshot as a new rate reading.
+
+### Prepared metadata-only checker
+
+`healthdb/radar_esphome.py` and `tools/check_radar_esphome.py` prepare that first
+identification step, not a health subscription or automatic service. Run the
+agent-side CLI from a staged NAS code snapshot in an ordinary-user Linux cgroup
+with `memory.swap.max=0` and `memory.swap.current=0`. Dumpability is disabled and
+checked before private profile reads. The default invocation creates/checks
+NAS `devices/mr60bha2/esphome-profile.json` without importing an API client or
+opening a network/serial connection:
+
+```sh
+python3 -B tools/check_radar_esphome.py
+```
+
+The separate `--identify` action requires the optional `aioesphomeapi` dependency
+and a physically confirmed NAS profile: exact model/controller, explicit
+metadata permission, a literal private LAN address on port 6053, expected device
+name/MAC from the NAS inventory, a bounded timeout, and a valid per-device PSK.
+The NAS profile remains separate from the direct-UART profile. Keep all real
+profile fields out of command arguments and local build/runtime directories.
+
+For a known factory firmware that has no encrypted API, metadata identification
+alone can instead use the explicit NAS profile mode
+`plaintext-identification-only`, an empty PSK, and
+`plaintext_metadata_allowed=true`. It records the peer as unauthenticated. It
+does not permit state/log subscription or create a health record. An encrypted
+connection failure never retries in plaintext or modifies a stored key.
+
+The checker permits only connect, device information, entity/service
+descriptions and disconnect. It disables the API client's implicit time
+provision and dial-back behaviour. It sends no entity commands, subscribes to no
+states/logs, and reads no USB console. Detailed diagnostics and immutable
+metadata reports are flushed only to NAS; terminal output contains fixed
+statuses/booleans. A NAS start receipt must be flushed before device contact.
+Profile gates and code tests are not evidence of delivered firmware validation.
 
 ## Identify the hardware before connecting it
 

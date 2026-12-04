@@ -86,6 +86,19 @@ authenticated-LTK requirement. Another gateway's receipt or bond cannot authoriz
 the operation. Workstation wrappers send code only; private replies and watch
 content remain on NAS, with swap and core dumps disabled during remote processing.
 
+Connection establishment may need the saved passkey again even when the host
+reports an existing bond. A short-lived default BlueZ agent is restricted to the
+exact selected watch/controller path and rejects every foreign or unauthenticated
+association. It reads the physically configured passkey only from protected NAS
+state after the gateway, runtime and authenticated bond checks. Before negotiation
+the exact selected bond/cache is preserved and read back on NAS. The agent is
+removed after connection establishment, before UART data access; its D-Bus owner
+is closed on all exit paths. A shared operation lock serializes installer,
+capture and sync, while a distinct agent lock protects temporary dispatch without
+deadlocking an already locked sync operation. This mechanism calls no explicit
+Pair, changes no radio setting and never substitutes saved flags for the live
+encrypted, MITM-protected and bonded checks.
+
 Only code, generic documentation and synthetic fixtures belong here. All originals,
 parsed records, SQLite files, journals, backups, review reports and personal
 handover notes belong on the NAS. The storage guard checks the network filesystem

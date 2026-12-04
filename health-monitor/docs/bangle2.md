@@ -208,6 +208,32 @@ the provenance; source remains flagged unverified until checked.
    changing sampling settings. Decide separately whether offline buffering is
    acceptable before enabling or relying on it.
 
+## Watch JavaScript compatibility
+
+Node's JavaScript engine accepts syntax that Espruino 2v29 does not. Watch-side
+validation uses separate length checks and simple character classes; counted
+regular-expression quantifiers, optional groups and Unicode regex escapes are
+not used. Function definitions must execute before their first call: do not rely
+on Node-style function hoisting during logger initialization.
+
+The Node logger tests enforce a conservative regex subset while checking the
+buffer, trusted-host, clock and ACK behavior. For watch JavaScript changes, also
+run the synthetic fixture using an actual Espruino development interpreter from
+the matching firmware release:
+
+```sh
+python3 tools/check_bangle_logger_espruino.py --interpreter /path/to/espruino
+```
+
+`devices/bangle2/test_logger_espruino.js` mocks Storage, Bluetooth, sensors, time
+and timers entirely in RAM. The runner inserts the current production logger;
+it uses no NAS inputs, pairing keys, live readings or connected watch. This checks
+the real parser and runtime, including address/file validation, ASCII frames,
+CRC acknowledgement and trusted clock changes. It supplements physical firmware,
+radio and flash-storage checks; it does not replace them.
+[2v29 interpreter source](https://github.com/espruino/Espruino/tree/RELEASE_2V29),
+[regular-expression limitations](https://www.espruino.com/Reference#RegExp)
+
 ## Official references
 
 - [Bangle.js 2 reference](https://www.espruino.com/ReferenceBANGLEJS2): health/HRM
@@ -222,6 +248,6 @@ the provenance; source remains flagged unverified until checked.
   and [client API](https://bleak.readthedocs.io/en/latest/api/client.html): BlueZ
   adapter options, explicit no-pair connection and notification/write APIs.
 
-The implementation uses public APIs and has mock-based checks only. Firmware
-behaviour, actual BLE access, watch app lifecycle, radio range, battery cost and
-sensor output remain physical-device checks.
+The implementation uses public APIs with synthetic host and interpreter checks.
+Actual BLE access, watch app lifecycle, flash storage, radio range, battery cost
+and sensor output remain physical-device checks.

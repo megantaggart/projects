@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from contextlib import asynccontextmanager, nullcontext
 import importlib.util
 import json
 from pathlib import Path
@@ -142,6 +143,9 @@ class BangleInstallTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(security["installer_changes_allowed"])
 
     async def test_active_insecure_link_prevents_all_storage_access(self):
+        @asynccontextmanager
+        async def agent_context(*args):
+            yield
         client = SimpleNamespace(connect=mock.AsyncMock(), disconnect=mock.AsyncMock())
         rpc = SimpleNamespace(start=mock.AsyncMock(), close=mock.AsyncMock(),
                               ask=mock.AsyncMock(return_value={"board": "BANGLEJS2", "firmware": "synthetic", "connected": True,
@@ -149,6 +153,8 @@ class BangleInstallTests(unittest.IsolatedAsyncioTestCase):
         with mock.patch.dict(sys.modules, {"bleak": SimpleNamespace(BleakClient=mock.Mock(return_value=client))}), \
              mock.patch.object(installer, "bond_saved_on_nas", return_value=True), \
              mock.patch.object(installer, "find_watch", new=mock.AsyncMock()), \
+             mock.patch.object(installer, "reconnect_agent", side_effect=agent_context), \
+             mock.patch.object(installer, "watch_operation_lock", side_effect=nullcontext), \
              mock.patch.object(installer, "require_identity", new=mock.AsyncMock()), \
              mock.patch.object(installer, "UART", return_value=rpc), \
              mock.patch.object(installer, "install_file", new=mock.AsyncMock()) as install:

@@ -31,6 +31,7 @@ from .bangle import JSONNumber, SCHEMA, VERSION, decode_json, parse_bangle
 from .bangle_capture import (bond_saved_on_nas, load_profile, preserve_bytes,
                              require_bluetooth_nas_storage, save_json)
 from .bangle_transport import FrameDecoder, UART_NOTIFY, UART_WRITE, write_chunks
+from .bangle_agent import reconnect_agent, watch_operation_lock
 from .bluetooth_adapter import require_identity, resolve_identity
 from .gateway_paths import gateway_name
 from .storage import data_root, default_database, require_nas_path
@@ -638,17 +639,8 @@ def radio_lock_path():
 
 @contextmanager
 def radio_operation_lock():
-    import fcntl
-    path = radio_lock_path()
-    if not path.parent.is_dir():
-        raise RuntimeError("The private user runtime directory is unavailable")
-    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    try:
-        os.fchmod(descriptor, 0o600)
-        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with watch_operation_lock():
         yield
-    finally:
-        os.close(descriptor)
 
 
 def _process_start(pid):
@@ -746,7 +738,8 @@ async def sync_once(*, scan_seconds=15):
         directory = require_nas_path(root / "devices" / "bangle2" / "sync-runs" / uuid.uuid4().hex)
         rpc = DurableUART(client, directory / "transport", identity)
         try:
-            await asyncio.wait_for(client.connect(), 60)
+            async with reconnect_agent(root, profile, controller, directory / "agent"):
+                await asyncio.wait_for(client.connect(), 60)
             await identity()
             notify, write = client.services.get_characteristic(UART_NOTIFY), client.services.get_characteristic(UART_WRITE)
             if not notify or not write or "notify" not in notify.properties or "write" not in write.properties:

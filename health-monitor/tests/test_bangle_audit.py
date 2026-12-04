@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -177,6 +178,83 @@ class MetadataAuditTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((directory / 'metadata-audit.json').exists())
 
 
+class MetadataListingJavascriptTests(unittest.IsolatedAsyncioTestCase):
+    """Execute the actual UART command with a read-only Storage peer.
+
+    Node accepts counted quantifiers that Espruino 2v29 does not. The fixture
+    rejects those patterns explicitly so Node cannot conceal this incompatibility.
+    """
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is required for the generated watch command')
+    async def test_generated_listing_accepts_metadata_and_preserves_watch_side_bounds(self):
+        class ListingCaptured(Exception):
+            pass
+
+        class CaptureRPC:
+            async def ask(self, expression):
+                self.expression = expression
+                raise ListingCaptured
+
+        rpc = CaptureRPC()
+        controller = {'name': 'hci1', 'address': '00:00:00:00:00:02'}
+        with mock.patch.object(installer, 'require_identity', new=mock.AsyncMock()):
+            with self.assertRaises(ListingCaptured):
+                await installer.audit_metadata(rpc, Path('unused-synthetic-path'), controller)
+
+        # This is exactly the source passed over UART, excluding Espruino's
+        # leading echo-off control byte. No simplified Python RPC interpreter.
+        command = installer.rpc_command(rpc.expression, 'a' * 16).decode('ascii')[1:]
+        script = r'''
+const fs = require('node:fs'), vm = require('node:vm');
+const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+const replies = [], calls = [];
+const context = {
+  NRF: {getSecurityStatus: () => ({connected:true, encrypted:true, mitm_protected:true, bonded:true})},
+  Bluetooth: {println: line => replies.push(JSON.parse(line.slice('HMIN1 '.length)))},
+  require: name => {
+    if (name !== 'Storage') throw Error('Unexpected module');
+    return {list: pattern => {
+      calls.push('list');
+      return input.files.filter(name => pattern.test(name));
+    }};
+  }
+};
+vm.createContext(context);
+vm.runInContext(`
+  const nativeTest = RegExp.prototype.test;
+  const counted = /\{[0-9]+(,[0-9]*)?\}/;
+  RegExp.prototype.test = function(value) {
+    if (nativeTest.call(counted, this.source)) throw Error('Unsupported Espruino numeric quantifier');
+    return nativeTest.call(this, value);
+  };
+`, context);
+vm.runInContext(input.command, context, {timeout:1000});
+process.stdout.write(JSON.stringify({replies, calls}));
+'''
+
+        def execute(names):
+            result = subprocess.run(['node', '-e', script],
+                                    input=json.dumps({'command': command, 'files': names}),
+                                    text=True, capture_output=True, timeout=5, check=True)
+            value = json.loads(result.stdout)
+            self.assertEqual(value['calls'], ['list'])
+            self.assertEqual(len(value['replies']), 1)
+            self.assertEqual(value['replies'][0]['id'], 'a' * 16)
+            return value['replies'][0]
+
+        good = ['health.info', 'setting.info', 'a.info', 'A' + 'x' * 58 + '.info']
+        response = execute(good + ['health.json', 'health-20000101.log', 'health.boot.js', 'a.info\n'])
+        self.assertTrue(response['ok'])
+        self.assertEqual(response['value'], {'files': good})
+        for names in ([f'app{index:02}.info' for index in range(65)],
+                      ['../other.info'], ['.info'], ['a' * 60 + '.info'],
+                      ['bad;load().info'], ['bad\n.info']):
+            with self.subTest(names=names):
+                response = execute(names)
+                self.assertFalse(response['ok'])
+                self.assertEqual(response['error'], 'Error: App metadata listing exceeds bounds')
+
+
 class AuditPolicyTests(unittest.TestCase):
     def test_audit_requires_physical_security_and_firmware_without_install_permission(self):
         installer.validate_profile(profile(), security(), auditing=True)
@@ -238,6 +316,9 @@ class AuditLinkGateTests(unittest.IsolatedAsyncioTestCase):
         self.controller = {'name': 'hci1', 'address': '00:00:00:00:00:02'}
 
     async def exercise(self, status, *, accepted):
+        @contextlib.asynccontextmanager
+        async def agent_context(*args):
+            yield
         client = SimpleNamespace(connect=mock.AsyncMock(), disconnect=mock.AsyncMock())
         rpc = SimpleNamespace(start=mock.AsyncMock(), close=mock.AsyncMock(),
                               ask=mock.AsyncMock(return_value=status))
@@ -245,6 +326,8 @@ class AuditLinkGateTests(unittest.IsolatedAsyncioTestCase):
                     BleakClient=mock.Mock(return_value=client))}), \
                 mock.patch.object(installer, 'bond_saved_on_nas', return_value=True), \
                 mock.patch.object(installer, 'find_watch', new=mock.AsyncMock()), \
+                mock.patch.object(installer, 'reconnect_agent', side_effect=agent_context), \
+                mock.patch.object(installer, 'watch_operation_lock', side_effect=contextlib.nullcontext), \
                 mock.patch.object(installer, 'require_identity', new=mock.AsyncMock()), \
                 mock.patch.object(installer, 'UART', return_value=rpc), \
                 mock.patch.object(installer, 'audit_metadata',

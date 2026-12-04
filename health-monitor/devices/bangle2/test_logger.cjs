@@ -18,6 +18,23 @@ function crc32(value) {
   }
   return (crc ^ -1) >>> 0;
 }
+function requireWatchRegex(pattern) {
+  let inClass = false;
+  for (let at = 0; at < pattern.length; at++) {
+    const ch = pattern[at];
+    if (ch === "\\") {
+      assert.notEqual(pattern[++at], "u", "Espruino 2v29 lacks RegExp Unicode escapes");
+      continue;
+    }
+    if (ch === "[") inClass = true;
+    else if (ch === "]") inClass = false;
+    else if (!inClass) {
+      assert.ok(!"?()|".includes(ch), "Use the verified simple Espruino RegExp subset");
+      assert.ok(ch !== "{" || !/[0-9]/.test(pattern[at + 1] || ""),
+        "Espruino 2v29 lacks counted RegExp quantifiers");
+    }
+  }
+}
 function watch(config = {}, security = {...AUTH}, options = {}) {
   const data = new Map(options.initial || []), handlers = {}, writes = [], timers = [], power = [];
   const erased = [], reads = [], listenerCounts = {}, clockChanges = [];
@@ -71,7 +88,17 @@ function watch(config = {}, security = {...AUTH}, options = {}) {
     setInterval:(callback, delay) => timers.push({callback, delay, interval:true}),
     setTimeout:(callback, delay) => timers.push({callback, delay, interval:false}),
     btoa:value => Buffer.from(value, "binary").toString("base64"),
+    __requireWatchRegex: requireWatchRegex,
   };
+  // Node accepts patterns that the real watch does not. Apply the firmware's
+  // supported-syntax boundary to every regex actually exercised by the logger.
+  vm.runInNewContext(`(function () {
+    var execute = RegExp.prototype.exec;
+    RegExp.prototype.exec = function (text) {
+      __requireWatchRegex(this.source);
+      return execute.call(this, text);
+    };
+  })();`, sandbox);
   vm.runInNewContext(source, sandbox);
   const result = {sandbox, handlers, writes, timers, power, data, erased, reads, control,
     security, listenerCounts, clockChanges, api:sandbox.global.HMON,
@@ -114,6 +141,44 @@ test("default remains live-only, preserves complete event and stays under code c
   assert.ok(w.timers.some(timer => timer.delay === 600000 && timer.interval));
   assert.ok(w.timers.some(timer => timer.delay === 60000 && !timer.interval));
   assert.deepEqual(w.clockChanges, []);
+});
+
+test("watch-language gate catches patterns accepted by Node but absent from 2v29", () => {
+  const w = watch();
+  for (const code of [String.raw`/^[a-f]{16}$/.test("abc")`,
+                     String.raw`/foo(?:bar)?/.test("foo")`,
+                     String.raw`/[\u007f-\uffff]/.test("x")`]) {
+    assert.throws(() => vm.runInNewContext(code, w.sandbox), /Espruino/);
+  }
+});
+
+test("ASCII frames preserve Unicode code units and exact request-id bounds", () => {
+  const w = watch(CFG);
+  w.handlers.health({future:"\u007f\u00ff\u20ac\ud83d\ude00"});
+  assert.equal(w.last().record.payload.future, "\u007f\u00ff\u20ac\ud83d\ude00");
+  assert.ok(w.sent.every(line => [...line].every(ch => ch.charCodeAt(0) < 127)));
+  for (const id of ["", "a".repeat(49), "a b", "a\n", "a/", "\u00ff"]) {
+    const count = w.sent.length;
+    w.api.info(id);
+    assert.equal(w.sent.length, count);
+  }
+  w.api.info("a".repeat(48));
+  assert.equal(w.last().request_id.length, 48);
+});
+
+test("trusted addresses retain exact syntax without optional or counted regex", () => {
+  for (const suffix of ["", " public", " random", " PUBLIC", " RANDOM"]) {
+    const w = watch(CFG, {...AUTH, connected_addr:HOST.toLowerCase() + suffix});
+    assert.equal(w.info().trusted_host_configured, true);
+    w.api.syncTime("time", 1767225600);
+    assert.equal(w.last().kind, "time_sync");
+  }
+  for (const host of [HOST + " public extra", "0" + HOST, HOST.slice(1),
+                      HOST.replace("AA", "GG"), HOST.replace(":", "-"), HOST + "\n"]) {
+    const w = watch({...CFG, trustedHost:host});
+    assert.equal(w.sent.length, 0);
+    assert.deepEqual(w.clockChanges, []);
+  }
 });
 
 test("unencrypted, unprotected and disconnected links receive no data", () => {

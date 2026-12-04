@@ -8,7 +8,7 @@ operation without arrival review. No reset, firmware, clock or blanket erase API
 import argparse
 import asyncio
 import base64
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from healthdb.bangle_capture import (bond_saved_on_nas, load_profile, preserve_bytes,
                                      require_bluetooth_nas_storage, save_json)
 from healthdb.bangle_transport import UART_NOTIFY, UART_WRITE, write_chunks
+from healthdb.bangle_agent import reconnect_agent, watch_operation_lock
 from healthdb.bluetooth_adapter import require_identity, resolve_identity
 from healthdb.storage import data_root, require_nas_path
 
@@ -401,7 +402,10 @@ async def audit_metadata(rpc, directory, controller):
 
     listing = await ask(
         "var f=require('Storage').list(/\\.info$/);"
-        "if(f.length>64||f.some(function(n){return !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,58}\\.info$/.test(n);}))"
+        # Espruino 2v29 does not implement counted RegExp quantifiers. Keep the
+        # same filename bounds using explicit length and supported character tests.
+        "if(f.length>64||f.some(function(n){return typeof n!=='string'||n.length<6||n.length>64||"
+        "!/^[A-Za-z0-9]/.test(n)||/[^A-Za-z0-9_.-]/.test(n)||n.substr(-5)!=='.info';}))"
         "throw Error('App metadata listing exceeds bounds');return {files:f};")
     files = listing.get("files") if isinstance(listing, dict) else None
     if (not isinstance(files, list) or len(files) > MAX_AUDIT_FILES
@@ -454,6 +458,11 @@ async def audit_metadata(rpc, directory, controller):
 
 
 async def install_watch(root, profile, controller, raw, directory, *, audit=False):
+    with watch_operation_lock():
+        return await _install_watch(root, profile, controller, raw, directory, audit=audit)
+
+
+async def _install_watch(root, profile, controller, raw, directory, *, audit=False):
     from bleak import BleakClient
     if not bond_saved_on_nas(root, profile["address"], controller["address"]):
         raise ValueError("An authenticated NAS bond is required before installation")
@@ -472,7 +481,8 @@ async def install_watch(root, profile, controller, raw, directory, *, audit=Fals
         logger.addHandler(trace)
         logger.setLevel(logging.DEBUG)
         try:
-            await asyncio.wait_for(client.connect(), 60)
+            async with reconnect_agent(root, profile, controller, directory):
+                await asyncio.wait_for(client.connect(), 60)
         finally:
             logger.removeHandler(trace)
             logger.setLevel(previous_level)
@@ -551,9 +561,10 @@ async def run(mode, source=None, *, profile_variant=False):
     save_json(directory / "operation.json", {"mode": mode, "started_at": now(), "controller": controller,
                                              "address": profile["address"], "status": "started"})
     try:
-        operation = (pair_watch(root, profile, security, controller, directory) if mode == "pair"
-                     else install_watch(root, profile, controller, raw, directory, audit=mode == "audit"))
-        result = await asyncio.wait_for(operation, 180)
+        with watch_operation_lock() if mode == "pair" else nullcontext():
+            operation = (pair_watch(root, profile, security, controller, directory) if mode == "pair"
+                         else install_watch(root, profile, controller, raw, directory, audit=mode == "audit"))
+            result = await asyncio.wait_for(operation, 180)
         save_json(directory / "result.json", {"status": result, "finished_at": now()})
         return {"status": result, "details_saved_on_nas": True}
     except BaseException as error:

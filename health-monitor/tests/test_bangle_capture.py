@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from contextlib import asynccontextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -41,9 +42,12 @@ def frame(document):
 
 
 class FakeClient:
-    def __init__(self, *, wrong_id=False, insecure=False, overflow=False, export=False):
+    def __init__(self, *, wrong_id=False, insecure=False, overflow=False, export=False, link_security=None):
         self.wrong_id, self.insecure, self.overflow = wrong_id, insecure, overflow
         self.export = export
+        self.link_security = ({"connected": True, "encrypted": True,
+                               "mitm_protected": not insecure, "bonded": True}
+                              if link_security is None else link_security)
         self.commands, self.outgoing = [], bytearray()
         self.source = frame(event())
 
@@ -78,7 +82,7 @@ class FakeClient:
                 "hardware": "BANGLEJS2", "firmware": "2v29", "logger_version": "healthmon-1",
                 "session_id": SESSION, "watch_epoch_ms": 1735689600000,
                 "mode": "bounded_backlog_and_live" if self.export else "live_only",
-                "link_security": {"encrypted": True, "mitm_protected": not self.insecure}}))
+                "link_security": self.link_security}))
             self.emit(self.source)
         elif action == "list":
             self.emit(frame({"kind": "manifest", "request_id": request_id,
@@ -278,6 +282,26 @@ class BangleCaptureTests(unittest.TestCase):
                 self.assertEqual(result["status"], "capture_failed")
                 self.assertFalse(result["import_eligible"])
 
+    def test_any_unverified_live_security_flag_stops_before_backlog_requests(self):
+        verified = {key: True for key in ("connected", "encrypted", "mitm_protected", "bonded")}
+        for flag in verified:
+            for value in (False, None, 1, "missing"):
+                with self.subTest(flag=flag, value=value), tempfile.TemporaryDirectory() as temporary:
+                    security = dict(verified)
+                    if value == "missing":
+                        del security[flag]
+                    else:
+                        security[flag] = value
+                    client = FakeClient(export=True, link_security=security)
+                    selected = dict(profile(), temporary_backlog_allowed=True)
+                    with patch.object(capture, "require_nas_path", side_effect=Path):
+                        result = asyncio.run(capture.capture_connection(
+                            client, Path(temporary) / "synthetic", selected, .2, export_backlog=True))
+                    self.assertEqual(result["status"], "capture_failed")
+                    self.assertFalse(result["import_eligible"])
+                    self.assertNotIn("info", result)
+                    self.assertEqual(client.commands, ["info"])
+
     def test_backlog_export_is_explicit_read_only_and_byte_exact(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary) / "synthetic"
@@ -313,6 +337,9 @@ class BangleCaptureTests(unittest.TestCase):
                 pass
             async def disconnect(self):
                 pass
+        @asynccontextmanager
+        async def agent_context(*args):
+            yield
         with tempfile.TemporaryDirectory() as temporary:
             with patch.object(capture, "data_root", return_value=Path(temporary)), \
                  patch.object(capture, "require_nas_path", side_effect=Path), \
@@ -321,6 +348,8 @@ class BangleCaptureTests(unittest.TestCase):
                  patch.object(capture, "require_identity", new=AsyncMock()) as identity, \
                  patch.object(capture, "bond_saved_on_nas", return_value=True) as bond, \
                  patch.object(capture, "capture_connection", new=AsyncMock(return_value={"status":"capture_saved"})), \
+                 patch.object(capture, "reconnect_agent", side_effect=agent_context) as reconnect, \
+                 patch.object(capture, "watch_operation_lock", side_effect=nullcontext), \
                  patch.dict(sys.modules, {"bleak": SimpleNamespace(BleakScanner=Scanner, BleakClient=Client)}):
                 result = asyncio.run(capture.capture(1, 1))
             self.assertEqual(result["status"], "capture_saved")
@@ -329,6 +358,7 @@ class BangleCaptureTests(unittest.TestCase):
             self.assertEqual(calls[0][1], {"bluez": {"adapter": "hci7"}})
             self.assertFalse(calls[1][1]["pair"])
             self.assertEqual(calls[1][1]["bluez"], {"adapter": "hci7"})
+            reconnect.assert_called_once()
 
     def test_existing_directory_is_not_reused_or_overwritten(self):
         with tempfile.TemporaryDirectory() as temporary:

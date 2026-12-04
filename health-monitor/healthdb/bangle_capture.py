@@ -23,6 +23,7 @@ import uuid
 from .bangle import SCHEMA, parse_bangle
 from .bangle_transport import (ExportAssembler, FrameDecoder, UART_NOTIFY, UART_SERVICE,
                                UART_WRITE, command, write_chunks)
+from .bangle_agent import reconnect_agent, watch_operation_lock
 from .bluetooth_adapter import require_identity, resolve_identity
 from .gateway_paths import bluetooth_directory, bluetooth_receipt, gateway_name
 from .storage import data_root, require_nas_path
@@ -165,11 +166,13 @@ async def discover(seconds):
 
 
 def validate_info(info, profile):
-    security = info.get("link_security", {})
-    if (info.get("schema") != SCHEMA or info.get("hardware") != "BANGLEJS2"
+    security = info.get("link_security", {}) if isinstance(info, dict) else {}
+    if (not isinstance(info, dict) or info.get("schema") != SCHEMA or info.get("hardware") != "BANGLEJS2"
             or info.get("firmware") != profile["confirmed_firmware"]
             or info.get("logger_version") != profile["confirmed_logger_version"]
-            or security.get("encrypted") is not True or security.get("mitm_protected") is not True):
+            or not isinstance(security, dict)
+            or any(security.get(key) is not True for key in
+                   ("connected", "encrypted", "mitm_protected", "bonded"))):
         raise ValueError("Actual logger, firmware or authenticated link differs from the confirmed profile")
     if (info.get("mode") not in ("live_only", "bounded_backlog_and_live")
             or (profile.get("temporary_backlog_allowed") is not True and info.get("mode") != "live_only")):
@@ -365,6 +368,12 @@ async def capture_connection(client, directory, profile, seconds, *, export_back
 
 
 async def capture(scan_seconds=15, capture_seconds=30, *, export_backlog=False, reconnects=1):
+    data_root()  # Missing NAS storage is refused before taking a local radio lock.
+    with watch_operation_lock():
+        return await _capture(scan_seconds, capture_seconds, export_backlog=export_backlog, reconnects=reconnects)
+
+
+async def _capture(scan_seconds=15, capture_seconds=30, *, export_backlog=False, reconnects=1):
     root = data_root()
     require_bluetooth_nas_storage(root)
     profile = load_profile(root)
@@ -400,7 +409,8 @@ async def capture(scan_seconds=15, capture_seconds=30, *, export_backlog=False, 
             client = BleakClient(device, pair=False, timeout=60, bluez={"adapter": controller["name"]},
                                  disconnected_callback=lambda _: disconnected.set())
             try:
-                await asyncio.wait_for(client.connect(), 60)
+                async with reconnect_agent(root, profile, controller, directory / f"agent-{attempt + 1}"):
+                    await asyncio.wait_for(client.connect(), 60)
                 notify = client.services.get_characteristic(UART_NOTIFY)
                 write = client.services.get_characteristic(UART_WRITE)
                 if not notify or not write or "notify" not in notify.properties or "write" not in write.properties:
