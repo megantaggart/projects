@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -18,6 +19,8 @@ import uuid
 
 from healthdb import controller_image
 from healthdb.build_guard import confine_build_writes, require_descendant_core_safety
+from tools.ninja_response import keep_response_files
+from healthdb.runtime_guard import protect_process
 from healthdb.storage import data_root, require_nas_path
 from tools.radar_build_public import child_environment, public_python, zero_swap
 from tools.radar_compile_public import bounded_image, hash_file, read_json, save_json
@@ -111,6 +114,65 @@ def private_environment(work, tools, python):
     return environment
 
 
+def native_compile_command(python, config_path):
+    source_root = Path(__file__).resolve().parents[1]
+    bootstrap = ('import sys;sys.path.insert(0,' + repr(str(source_root)) + ');'
+                 'from tools.radar_compile_private import native_compile;'
+                 'raise SystemExit(native_compile(sys.argv[1]))')
+    return [python, '-B', '-I', '-c', bootstrap, str(config_path)]
+
+
+def native_compile(config_path):
+    """Same native compile, retaining response files on NAS for CIFS semantics."""
+    protect_process(); zero_swap(); require_descendant_core_safety(); internet_sockets_denied()
+    config_path = require_nas_path(config_path)
+    work = require_nas_path(config_path.parent.parent); run = require_nas_path(work.parent)
+    if (config_path.name != 'device.yaml' or config_path.parent.name not in ('synthetic', 'real')
+            or work.name != 'private'
+            or run.parent != require_nas_path(data_root() / 'devices/mr60bha2/controller-builds/runs')):
+        raise ValueError('Only the reviewed NAS native compile configuration is allowed')
+    confine_build_writes(run, block_tcp=True)
+    prior = read_json(run / 'public-result.json'); tools = Path(prior['public_tools_directory'])
+    artifact = read_json(run / 'native-public-artifact.json')
+    public_project = Path(artifact['app']).parents[1]
+    if not public_project.is_relative_to(tools):
+        raise ValueError('Public build cache escaped verified tools')
+    cache = public_project / 'build/CMakeCache.txt'
+    pins = {row['path']: row for row in read_json(run / 'public-tool-files.json')}
+    def verify(path):
+        if path.resolve(strict=True) != path or not path.is_relative_to(tools):
+            raise ValueError('Pinned native tool escaped its public directory')
+        pin = pins.get(str(path.relative_to(tools)))
+        if pin is None or 'symlink' in pin or hash_file(path) != (pin['size'], pin['sha256']):
+            raise ValueError('Pinned native tool fingerprint differs')
+    verify(cache)
+    matches = re.findall(r'^CMAKE_MAKE_PROGRAM:FILEPATH=(.+)$', cache.read_text(), re.MULTILINE)
+    if len(matches) != 1: raise ValueError('Exactly one pinned Ninja is required')
+    ninja = Path(matches[0]); verify(ninja)
+    version = subprocess.run([str(ninja), '--version'], stdin=subprocess.DEVNULL,
+                             capture_output=True, text=True, timeout=10)
+    if version.returncode or version.stdout.strip() != '1.12.1':
+        raise ValueError('The reviewed native Ninja version differs')
+    import importlib.metadata
+    import inspect
+    from esphome.__main__ import run_esphome
+    from esphome.espidf import toolchain
+    if (importlib.metadata.version('esphome') != '2026.11.2'
+            or list(inspect.signature(toolchain.run_build_tool).parameters)
+               != ['cmd', 'cwd', 'env', 'filter_lines', 'progress', 'log_path']
+            or list(inspect.signature(toolchain._run_ninja).parameters)
+               != ['targets', 'verbose', 'jobs', 'progress', 'extra_env']):
+        raise ValueError('Installed ESPHome native invocation API differs')
+    with keep_response_files(toolchain, ninja) as evidence:
+        result = run_esphome(['esphome', 'compile', str(config_path), '--skip-bootloader'])
+    save_json(work / ('ninja-response-policy-' + uuid.uuid4().hex + '.json'), {
+              **evidence, 'response_files_retained_on_nas': True, 'ninja_fingerprint_verified': True,
+              'esphome_source_unchanged': True, 'hardware_contact': False})
+    if not evidence['ninja_calls_modified']:
+        raise RuntimeError('The exact pinned Ninja invocation was not observed')
+    return 0 if result in (None, 0) else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run_directory')
@@ -193,7 +255,7 @@ def main(argv=None):
         environment.update(XDG_CACHE_HOME=str(cache), PIP_CACHE_DIR=str(cache),
                            UV_CACHE_DIR=str(cache / 'uv'))
         phase = 'offline_synthetic_compile'
-        compile_command([python, '-B', '-I', '-m', 'esphome', 'compile', str(config_path), '--skip-bootloader'],
+        compile_command(native_compile_command(python, config_path),
                         environment, work / 'synthetic-compile.log')
         save_json(work / 'offline-readiness.json', {'synthetic_offline_compile_succeeded': True,
                   'managed_component_files_verified': managed_count, 'cache_files_verified': cache_count,
@@ -222,7 +284,7 @@ def main(argv=None):
         compile_command([python, '-B', '-I', '-m', 'esphome', 'compile', str(config_path), '--only-generate'],
                         environment, work / 'generate.log', 300)
         phase = 'offline_compile'
-        compile_command([python, '-B', '-I', '-m', 'esphome', 'compile', str(config_path), '--skip-bootloader'],
+        compile_command(native_compile_command(python, config_path),
                         environment, work / 'compile.log')
         phase = 'verification'
         provenance = read_json(compatibility / 'provenance.json')
