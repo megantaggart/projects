@@ -1,0 +1,92 @@
+# Current native-component candidate. Compile on verified NAS only; no upload.
+# The private preserve-partitions.csv must come from the verified original image.
+# Do not add station credentials: preserve the reviewed NVS saved-Wi-Fi lookup.
+# !secret values, resolved config, generated code/caches/logs/artifacts stay NAS-only.
+
+substitutions:
+  name: "seeedstudio-mr60bha2-kit"
+  friendly_name: "Seeed Studio MR60BHA2 Kit"
+
+esphome:
+  name: "${name}"
+  friendly_name: "${friendly_name}"
+  name_add_mac_suffix: true
+  project:
+    name: "healthmon.mr60bha2"
+    version: "1.0.0"
+  min_version: "2026.11.2"
+
+esp32:
+  board: esp32-c6-devkitc-1
+  variant: esp32c6
+  flash_size: 4MB
+  partitions: preserve-partitions.csv
+  toolchain: esp-idf
+  framework:
+    type: esp-idf
+    version: "5.5.6"
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  baud_rate: 0
+  level: NONE
+
+api:
+  encryption:
+    key: !secret mr60bha2_api_noise_psk
+  reboot_timeout: 0s
+
+wifi:
+  reboot_timeout: 0s
+  ap:
+    ssid: "seeedstudio-mr60bha2"
+    password: !secret mr60bha2_fallback_ap_psk
+
+# No OTA, captive portal, web server, MQTT, Home Assistant actions or external code.
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: led_ring
+    name: "Seeed MR60BHA2 RGB Light"
+    pin: GPIO1
+    num_leds: 1
+    rgb_order: GRB
+    chipset: ws2812
+
+i2c:
+  sda: GPIO22
+  scl: GPIO23
+  scan: true
+  id: bus_a
+
+uart:
+  id: uart_bus
+  baud_rate: 115200
+  rx_pin: 17
+  tx_pin: 16
+  parity: NONE
+  stop_bits: 1
+
+seeed_mr60bha2:
+  id: radar
+  uart_id: uart_bus
+
+binary_sensor:
+  - platform: seeed_mr60bha2
+    has_target:
+      name: "Person detected"
+
+sensor:
+  - platform: bh1750
+    name: "Seeed MR60BHA2 Illuminance"
+    address: 0x23
+    update_interval: 1s
+  - platform: seeed_mr60bha2
+    breath_rate:
+      name: "Real-time respiratory rate"
+    heart_rate:
+      name: "Real-time heart rate"
+    distance:
+      name: "Distance to detection object"
+    num_targets:
+      name: "Target number"

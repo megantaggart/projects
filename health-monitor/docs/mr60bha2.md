@@ -154,12 +154,72 @@ metadata reports are flushed only to NAS; terminal output contains fixed
 statuses/booleans. A NAS start receipt must be flushed before device contact.
 Profile gates and code tests are not evidence of delivered firmware validation.
 
-## Same-version controller security candidate
+## Current native-component build candidate
+
+The [2026.11.2 candidate](../devices/mr60bha2/esphome-2026.11.2-no-ota.yaml)
+and [current public source pins](../devices/mr60bha2/public-current-source-pins.json)
+describe the current controller build path. The 2024.12.2 files below remain a
+factory-era compatibility and recovery reference. Neither a template nor source
+review establishes a successful build, installation or hardware acceptance.
+
+Use a separate protected NAS build environment with Python 3.12 or newer within
+the release's supported range, below 3.16, and the native `toolchain: esp-idf`
+with ESP-IDF 5.5.6. These are the pinned release's
+[Python requirement](https://github.com/esphome/esphome/blob/2026.11.2/pyproject.toml)
+and [toolchain/framework settings](https://github.com/esphome/esphome/blob/2026.11.2/esphome/components/esp32/__init__.py).
+Do not reuse the controller-recovery environment or carry its esptool version
+into the build. Record resolved dependency versions and every downloaded archive
+hash on NAS before compiling private configuration; the public pins alone are
+not a complete dependency lock.
+
+The candidate uses ESPHome's
+[native `seeed_mr60bha2` component](https://github.com/esphome/esphome/tree/2026.11.2/esphome/components/seeed_mr60bha2)
+for breathing rate, heart rate, distance, target count and target presence. It
+keeps the identified kit wiring and 115200 8N1 UART rather than loading a floating
+external component or updating the separate radar module. Presence and target
+count are additional source outputs, not proof that a rate belongs to a person
+or is fresh or accurate.
+
+Keep station `ssid`, `password` and `networks` absent. Both the factory-era
+[saved Wi-Fi structure](https://github.com/esphome/esphome/blob/4b51ba3fa4061df52e6c8abeac3d074003073502/esphome/components/wifi/wifi_component.h)
+and the [current structure](https://github.com/esphome/esphome/blob/2026.11.2/esphome/components/wifi/wifi_component.h)
+are packed 33/65-byte SSID/password arrays, exactly 98 bytes. The
+[current Wi-Fi lookup](https://github.com/esphome/esphome/blob/2026.11.2/esphome/components/wifi/wifi_component.cpp)
+still uses key `88491487` when no station is configured, and the
+[ESP32 backend](https://github.com/esphome/esphome/blob/2026.11.2/esphome/components/esp32/preferences.cpp)
+still uses namespace `esphome` and an exact-length blob check. Configured station
+networks instead use a configuration/version-derived key in this release, unlike
+the older compilation-time-derived key. The stable unconfigured-station path is
+a compatibility fact, not evidence that the delivered NVS contains usable
+credentials. A failed NVS open can still cause automatic NVS erasure on boot.
+
+Use private `preserve-partitions.csv` derived from the verified original NAS
+image, retaining its exact labels, offsets, sizes and flags. ESPHome's generated
+default NVS size for this configuration changed from `0x6D000` in 2024.12.2 to
+`0x70000` in 2026.11.2; omitting OTA
+does not remove the generated OTA slots. Compare the built binary partition table
+with the preserved original, alongside the application descriptor, image bounds
+and NVS compatibility checks. Review the exact application-only artifact,
+selected application partition and recovery procedure before any write. Leave
+the original bootloader, partition table, boot selection and NVS intact; do not
+substitute a merged factory image or erase operation.
+
+Require separate per-device API Noise and fallback-AP keys. The candidate omits
+OTA, web server, captive portal, MQTT and Home Assistant actions, with serial
+logging disabled; its protected fallback AP offers no HTTP setup/upload page.
+Keys, resolved YAML, generated code, build directories, dependency caches,
+compiler logs, firmware artifacts and detailed acceptance evidence stay only on
+verified NAS storage. Guard private processing against swap and core dumps, and
+fail on NAS loss without a local fallback. Compilation is preparation; encrypted
+identity, entity mapping, reconnect/gap behaviour and hardware acceptance remain
+separate gates before health collection.
+
+## Factory-era compatibility and recovery reference
 
 The generic
-[2024.12.2 candidate](../devices/mr60bha2/esphome-2024.12.2-no-ota.yaml)
-targets the vendor's public project-2.0 configuration. It has not been compiled,
-installed or validated on a device. Its
+[2024.12.2 reference](../devices/mr60bha2/esphome-2024.12.2-no-ota.yaml)
+targets the vendor's public project-2.0 configuration and retains its historical
+external-component interface for compatibility and recovery review. Its
 [public source manifest](../devices/mr60bha2/public-source-pins.json)
 pins the compiler release/commit, ESP-IDF release, platform commit, Noise library
 version and a historical vendor component commit. Project version 2.0 alone

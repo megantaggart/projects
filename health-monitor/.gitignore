@@ -24,6 +24,7 @@ __pycache__/
 !hardware/strip-reader/prototype/geometry-check.json
 # Public upstream dependency pins only; never per-device configuration.
 !devices/mr60bha2/public-source-pins.json
+!devices/mr60bha2/public-current-source-pins.json
 *token*
 *secret*
 *credentials*

@@ -1,0 +1,29 @@
+{
+  "schema": "mr60bha2-current-native-source-pins-v1",
+  "template": "esphome-2026.11.2-no-ota.yaml",
+  "status": "candidate_requires_protected_compile_and_app_only_review",
+  "esphome": {
+    "package_version": "2026.11.2",
+    "release": "https://github.com/esphome/esphome/releases/tag/2026.11.2",
+    "versioned_package_metadata": "https://pypi.org/pypi/esphome/2026.11.2/json",
+    "wheel_sha256": "0514b5c5a275b88a230c4a216271cd7b4ad2d2150a3f9c2574bb01c1903b10ed",
+    "sdist_sha256": "d768407c9a6f7fecbf34953f742e51ee1a381701b54f5e784c6f9c7adb880082",
+    "source": "https://github.com/esphome/esphome/tree/2026.11.2"
+  },
+  "esp_idf": {
+    "version": "5.5.6",
+    "toolchain": "esp-idf",
+    "source": "https://github.com/espressif/esp-idf/tree/v5.5.6"
+  },
+  "radar_component": {
+    "type": "native",
+    "source": "https://github.com/esphome/esphome/tree/2026.11.2/esphome/components/seeed_mr60bha2",
+    "external_components": false,
+    "outputs": ["breath_rate", "heart_rate", "distance", "num_targets", "has_target"]
+  },
+  "partition_policy": "explicit private NAS CSV copied from verified original; compare generated binary before any application-only write",
+  "saved_station_policy": "no compiled STA networks; namespace esphome, decimal key 88491487, packed 98-byte SavedWifiSettings; actual source preference and compatibility checks remain required",
+  "dependency_lock": "resolve and retain every downloaded archive hash and package/tool version on NAS before private compile",
+  "secret_policy": "distinct per-device API and fallback-AP keys generated and retained only on NAS",
+  "maintenance": "USB only, no OTA/web/captive portal/MQTT/Home Assistant actions; no upload command in preparation"
+}

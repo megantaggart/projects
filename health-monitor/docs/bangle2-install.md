@@ -217,6 +217,25 @@ are the recovery evidence; do not rerun arbitrary erase or reset recipes. A
 target-specific restore is a separately reviewed write using those exact prior
 bytes. No general restore/erase command is provided by this bounded installer.
 
+### Bond recovery is separate maintenance
+
+A cached BlueZ `Paired`/`Bonded` property or a resolved bonding promise does not
+replace the four live watch flags. Preserve request timing, target connection
+transitions and any SMP failure on NAS before retrying. BlueZ default-agent
+registration can temporarily enable adapter pairability; verify both its D-Bus
+property and the kernel bonding state after the scoped agent is removed.
+
+The Nordic [Peer Manager security request](https://docs.nordicsemi.com/r/bundle/nrf5_sdk_v15.0.0/page/group_peer_manager.html)
+lets a peripheral request security, while the central decides whether to reuse
+encryption or pair. Repeating `NRF.startBonding(true)` is not a reliable way to
+replace a stale host bond. A host registration replacement needs a separate,
+identity-bound recovery plan: immutable NAS copies and readbacks of the complete
+selected key/cache files, one recorded target operation, authenticated passkey
+pairing and a new four-flag reconnect. Retain all other peers and watch history.
+If recovery fails, keep the evidence and report it. Never copy key files back
+under a running BlueZ process; a rollback requires a controlled BlueZ stop and
+restart, which also interrupts other readers on that host.
+
 ## 5. User-controlled activation and collector verification
 
 After the exact installed bytes have been confirmed, open **Settings** on the
