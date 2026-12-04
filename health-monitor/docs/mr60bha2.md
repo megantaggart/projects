@@ -162,7 +162,7 @@ describe the current controller build path. The 2024.12.2 files below remain a
 factory-era compatibility and recovery reference. Neither a template nor source
 review establishes a successful build, installation or hardware acceptance.
 
-Use a separate protected NAS build environment with Python 3.12 or newer within
+Use a separate protected build environment with Python 3.12 or newer within
 the release's supported range, below 3.16, and the native `toolchain: esp-idf`
 with ESP-IDF 5.5.6. These are the pinned release's
 [Python requirement](https://github.com/esphome/esphome/blob/2026.11.2/pyproject.toml)
@@ -171,6 +171,15 @@ Do not reuse the controller-recovery environment or carry its esptool version
 into the build. Record resolved dependency versions and every downloaded archive
 hash on NAS before compiling private configuration; the public pins alone are
 not a complete dependency lock.
+
+Public Python packages and compiler/framework tools may live in a fresh,
+ordinary-user local directory. Keep it read-only during private compilation.
+Retain source/download archives and resolved version/hash manifests on NAS.
+Private YAML, secrets, generated source/CMake state, temporary files, compiler
+caches, logs and firmware artifacts must stay on verified NAS. Apply inherited
+write confinement and a zero-swap cgroup to the compiler tree, and verify that
+the hard core limit and host handler protect descendants after exec. Resolve
+public dependencies first, then deny Internet socket creation for private builds.
 
 The candidate uses ESPHome's
 [native `seeed_mr60bha2` component](https://github.com/esphome/esphome/tree/2026.11.2/esphome/components/seeed_mr60bha2)
