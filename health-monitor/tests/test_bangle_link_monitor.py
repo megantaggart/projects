@@ -113,6 +113,23 @@ class RuntimeProofTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(OSError):await armed.drain()
         self.assertTrue(armed._proof.status()['revoked'])
 
+    async def test_idle_discard_continues_across_budgets_without_decoding_or_nas_writes(self):
+        self.socket.queue.extend([b'opaque discarded bytes']*(2*monitor.MAX_DRAIN+17))
+        with mock.patch.object(monitor,'load_key_snapshot') as key,\
+             mock.patch.object(self.monitor,'_receive') as decoded:
+            self.assertFalse(await self.monitor.discard_idle())
+            self.assertFalse(await self.monitor.discard_idle())
+            self.assertTrue(await self.monitor.discard_idle())
+        self.assertFalse(self.socket.queue);key.assert_not_called();decoded.assert_not_called()
+
+    async def test_idle_discard_skips_armed_queue_and_active_overflow_still_revokes(self):
+        armed=await self.arm_ready();before=len(self.socket.queue)
+        self.assertFalse(await self.monitor.discard_idle());self.assertEqual(len(self.socket.queue),before)
+        await armed.wait_ready(timeout=.2)
+        self.socket.queue.extend([datagram(12,b'public harmless note\0')]*2)
+        with mock.patch.object(monitor,'MAX_DRAIN',1),self.assertRaises(LinkProofError):await armed.drain()
+        self.assertTrue(armed._proof.status()['revoked'])
+
     async def test_buffered_checkpoint_requires_full_authorization_and_checks_live_revocations(self):
         armed=await self.arm_ready();await armed.wait_ready(timeout=.2)
         with self.assertRaises(LinkProofError):await armed._checkpoint_buffered_chunk(self.client,FLAGS)
@@ -188,6 +205,7 @@ class RuntimeProofTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_prearm_records_cannot_be_adopted_and_only_one_arm_is_active(self):
         self.socket.queue.extend([datagram(3,connected()),datagram(2,start()),datagram(3,encrypted())])
+        self.assertTrue(await self.monitor.discard_idle())
         armed=await self.monitor.arm(self.root,PROFILE,CONTROLLER,self.client);self.addAsyncCleanup(armed.close)
         with self.assertRaises(LinkProofError):await armed.authorize(self.client,FLAGS)
         with self.assertRaises(LinkProofError):await self.monitor.arm(self.root,PROFILE,CONTROLLER,object())

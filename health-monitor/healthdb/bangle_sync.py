@@ -957,6 +957,18 @@ def update_status(root, previous, *, success=None, error=None, activity="waiting
     return status
 
 
+async def _idle_pause(seconds, link_monitor=None):
+    """Keep an unarmed monitor quiescent without increasing NAS heartbeats."""
+    if link_monitor is None:
+        await asyncio.sleep(seconds)
+        return
+    loop=asyncio.get_running_loop();deadline=loop.time()+seconds
+    while loop.time()<deadline:
+        await link_monitor.discard_idle()
+        await asyncio.sleep(min(1,max(0,deadline-loop.time())))
+        await link_monitor.discard_idle()
+
+
 async def serve(*, interval=300, retry_seconds=30, link_monitor=None):
     protect_runtime()
     root = data_root()
@@ -985,7 +997,7 @@ async def serve(*, interval=300, retry_seconds=30, link_monitor=None):
             deadline = asyncio.get_running_loop().time() + delay
             while asyncio.get_running_loop().time() < deadline:
                 status = update_status(root, status)
-                await asyncio.sleep(min(10, max(0, deadline - asyncio.get_running_loop().time())))
+                await _idle_pause(min(10, max(0, deadline - asyncio.get_running_loop().time())),link_monitor)
 
 
 def main(argv=None):

@@ -163,6 +163,25 @@ class ReceiveOnlyMonitor:
             raise LinkProofError('Monitor record length differs')
         return opcode, index, raw[6:]
 
+    async def discard_idle(self):
+        """Bounded discard outside every proof; never consume an armed link.
+
+        No discarded record is retained or decoded. A full budget means that
+        another idle heartbeat should continue, not that a future proof failed.
+        Arm still establishes its own fresh cutoff and drop baseline.
+        """
+        async with self._lock:
+            if self._closed:
+                raise LinkProofError('Idle monitor is closed')
+            if self._active is not None:
+                return False
+            for _ in range(MAX_DRAIN):
+                try:
+                    self._stream.recvmsg(MAX_DATAGRAM,0)
+                except BlockingIOError:
+                    return True
+            return False
+
     async def arm(self, root, profile, controller, client_connection):
         """Caller holds the operation lock and proves the target disconnected."""
         async with self._lock:

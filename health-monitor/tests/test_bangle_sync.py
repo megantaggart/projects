@@ -551,6 +551,25 @@ class SyncCycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(success['health'], 'ready'); self.assertFalse(success['backlog_pending'])
 
 
+class IdleMonitorTests(unittest.IsolatedAsyncioTestCase):
+    async def test_explicit_idle_monitor_drains_before_and_after_each_bounded_sleep(self):
+        elapsed=[0.0];sleeps=[]
+        async def sleep(seconds):sleeps.append(seconds);elapsed[0]+=seconds
+        monitor=SimpleNamespace(discard_idle=AsyncMock(return_value=False))
+        loop=SimpleNamespace(time=lambda:elapsed[0])
+        with patch.object(sync.asyncio,'get_running_loop',return_value=loop),\
+             patch.object(sync.asyncio,'sleep',side_effect=sleep):
+            await sync._idle_pause(2.4,monitor)
+        self.assertEqual(monitor.discard_idle.await_count,6)
+        self.assertEqual(len(sleeps),3);self.assertTrue(all(0<seconds<=1 for seconds in sleeps))
+        self.assertAlmostEqual(sum(sleeps),2.4)
+
+    async def test_default_reader_keeps_one_original_sleep(self):
+        with patch.object(sync.asyncio,'sleep',new_callable=AsyncMock) as sleep:
+            await sync._idle_pause(7)
+        sleep.assert_awaited_once_with(7)
+
+
 class SyncPolicyTests(unittest.TestCase):
     def test_backup_bucket_uses_six_hour_utc_boundaries(self):
         for hour, expected in ((0, '00'), (5, '00'), (6, '06'), (11, '06'),
