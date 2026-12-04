@@ -1,6 +1,7 @@
 """NAS storage policy using synthetic directories and mocked network checks."""
 
 import ctypes
+import errno
 import os
 from pathlib import Path
 import tempfile
@@ -344,6 +345,50 @@ class NetworkDetectionTests(unittest.TestCase):
         library = self.statfs_library(0xFF534D42, result=-1)
         with mock.patch.object(ctypes, "CDLL", return_value=library):
             self.assertIsNone(storage._linux_filesystem_type(Path.cwd()))
+
+    def test_linux_statfs_missing_name_with_cached_positive_stat_checks_parent(self):
+        candidate = Path.cwd() / 'synthetic-missing-status.json'
+        library = mock.Mock()
+
+        def statfs(path, buffer):
+            if path == os.fsencode(candidate):
+                ctypes.set_errno(errno.ENOENT)
+                return -1
+            self.assertEqual(path, os.fsencode(candidate.parent))
+            ctypes.cast(buffer, ctypes.POINTER(ctypes.c_long))[0] = ctypes.c_long(0xFF534D42).value
+            return 0
+
+        library.statfs.side_effect = statfs
+        with mock.patch.object(Path, 'stat', return_value=mock.Mock()), \
+                mock.patch.object(ctypes, 'CDLL', return_value=library):
+            self.assertEqual(storage._linux_filesystem_type(candidate), 0xFF534D42)
+        self.assertEqual(library.statfs.call_count, 2)
+
+    def test_linux_statfs_other_errors_never_fall_back_to_parent(self):
+        for error in (errno.EACCES, errno.EIO, errno.ESTALE):
+            with self.subTest(error=error):
+                library = mock.Mock()
+
+                def statfs(path, buffer):
+                    ctypes.set_errno(error)
+                    return -1
+
+                library.statfs.side_effect = statfs
+                with mock.patch.object(ctypes, 'CDLL', return_value=library):
+                    self.assertIsNone(storage._linux_filesystem_type(Path.cwd()))
+                self.assertEqual(library.statfs.call_count, 1)
+
+    def test_linux_statfs_missing_filesystem_root_stops_without_fallback(self):
+        library = mock.Mock()
+
+        def statfs(path, buffer):
+            ctypes.set_errno(errno.ENOENT)
+            return -1
+
+        library.statfs.side_effect = statfs
+        with mock.patch.object(ctypes, 'CDLL', return_value=library):
+            self.assertIsNone(storage._linux_filesystem_type(Path(Path.cwd().anchor)))
+        self.assertEqual(library.statfs.call_count, 1)
 
     def test_linux_statfs_library_failure_is_rejected(self):
         with mock.patch.object(ctypes, "CDLL", side_effect=OSError("synthetic unavailable")):

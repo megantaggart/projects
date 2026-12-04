@@ -62,9 +62,11 @@ until their individual migrations pass acceptance.
 
 All five hosts have passed required Double VPN acceptance with direct LAN access,
 restricted direct APT updates and no ordinary Internet fallback. Replicated
-monitoring and the operational wall are live. Its collector warning remains
-visible until a genuine capture establishes recovery; infrastructure acceptance
-does not substitute for a new weigh-in. The collector's independent repair is in progress.
+monitoring and the operational wall are live. A genuine morning weigh-in was
+verified in the NAS database on 4 December. A later collector startup fault
+exposed interrupted status publication and stale CIFS metadata; its recovery fix
+preserves saved failures. A fresh heartbeat alone does not clear a retained sync
+warning or establish a new successful capture.
 
 Both Pis run Raspberry Pi OS Lite 64-bit, with memory cgroups enabled and RAM-only
 compressed swap. Kodi and Bluetooth capture restart alongside K3s. The moved

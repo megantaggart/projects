@@ -154,6 +154,12 @@ permissions, only if no unrelated Bluetooth device is connected; controller
 modes and pairing keys remain intact. Adapter USB autosuspend is disabled by a
 device-specific host rule. The dashboard shows reader availability and last sync.
 
+If the final status file is missing after an interrupted NAS publication, startup
+recovers the valid pending JSON object and preserves failures and extra fields.
+Corrupt status is refused rather than replaced with a healthy default. A stale
+CIFS metadata entry cannot prevent this recovery: filesystem verification retries
+the parent only for a missing name, while network-mount checks remain required.
+
 Every connection retrieves the full buffered list and checks its declared count.
 The complete response must be flushed to NAS before sync acknowledgement. Durable
 downloads are imported even if acknowledgement subsequently disconnects. Stable

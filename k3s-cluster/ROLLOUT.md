@@ -123,9 +123,12 @@ playback. GPS-preferred time with internet fallback is configured on all nodes.
 Required Double VPN is accepted on all five hosts. The read-only health dashboard
 now runs with two replicas and its original URL uses a protected direct relay;
 the old container is stopped for rollback. Replicated monitoring and the alarm
-wall are live. The Bluetooth collector has a retained timeout warning, visible on
-the wall; its independent repair remains in progress, and a new genuine weigh-in
-must confirm radio-to-database recovery.
+wall are live. A genuine morning weigh-in was verified in the NAS database on
+4 December. A later collector startup fault was traced to interrupted status
+publication and stale CIFS metadata. Its recovery fix preserves saved failures;
+one collector and one worker remained stable across two heartbeat intervals.
+The recovery timer is active, but fresh heartbeats alone cannot clear a retained
+sync warning. A normal complete capture/import must establish recovery.
 
 Dedicated LAN entry points are active for health, alarms, Audiobookshelf and the downloader.
 The health/alarm announcer-withdrawal test passed with one sampled health timeout;

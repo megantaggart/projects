@@ -8,6 +8,7 @@ local storage. Callers must validate immediately before opening a data file.
 from __future__ import annotations
 
 import ctypes
+import errno
 import os
 from pathlib import Path
 import re
@@ -98,10 +99,17 @@ def _linux_filesystem_type(path: Path) -> int | None:
         statfs.argtypes = [ctypes.c_char_p, ctypes.c_void_p]
         statfs.restype = ctypes.c_int
         buffer = (ctypes.c_long * 128)()
-        if statfs(os.fsencode(existing), buffer) != 0:
-            return None
-        # Mask a sign-extended f_type on platforms with 32-bit native longs.
-        return buffer[0] & 0xFFFFFFFF
+        while True:
+            ctypes.set_errno(0)
+            if statfs(os.fsencode(existing), buffer) == 0:
+                # Mask a sign-extended f_type on 32-bit native longs.
+                return buffer[0] & 0xFFFFFFFF
+            # CIFS can retain positive stat metadata after an atomic rename.
+            # Only a genuinely missing name permits checking its ancestor;
+            # permission, transport and every other error still fail closed.
+            if ctypes.get_errno() != errno.ENOENT or existing == existing.parent:
+                return None
+            existing = existing.parent
     except (AttributeError, OSError, ValueError):
         return None
 

@@ -62,9 +62,26 @@ def completed(status, record, imported):
         failure(status, record)
 
 
+def _read_status(path):
+    # Read directly: a cached NAS existence check can outlive the final file.
+    # A flushed pending publication is recovery evidence, not a fresh state.
+    try:
+        content = path.read_text()
+    except FileNotFoundError:
+        pending = require_nas_path(path.with_suffix(".pending"))
+        try:
+            content = pending.read_text()
+        except FileNotFoundError:
+            return {}
+    status = json.loads(content)
+    if not isinstance(status, dict):
+        raise ValueError("Collector status must be a JSON object")
+    return status
+
+
 def restore_status(root):
     path = require_nas_path(root / "devices" / "withings-collector-status.json")
-    status = json.loads(path.read_text()) if path.exists() else {}
+    status = _read_status(path)
     # Recover failures hidden by the old idle status. Restarting cannot clear one.
     since = status.get("last_success_at", "")
     unresolved = []

@@ -16,6 +16,59 @@ from healthdb.dashboard import collector_status
 
 
 class ReliabilityTests(unittest.TestCase):
+    def test_missing_status_ignores_stale_positive_exists_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'devices' / 'discovery').mkdir(parents=True)
+            with patch.object(withings_collector, 'require_nas_path', side_effect=Path), \
+                    patch.object(Path, 'exists', return_value=True) as exists:
+                restored = withings_collector.restore_status(root)
+            exists.assert_not_called()
+            self.assertEqual(restored['health'], 'awaiting_first_sync')
+            self.assertEqual(restored['capture_sessions'], 0)
+
+    def test_missing_final_recovers_pending_without_losing_failure_or_extra_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'devices' / 'discovery').mkdir(parents=True)
+            state = {'health': 'needs_attention', 'backlog_pending': True,
+                     'consecutive_failures': 3, 'capture_sessions': 7,
+                     'last_success_at': '2026-01-01T01:00:00+00:00',
+                     'last_failure_at': '2026-01-01T02:00:00+00:00',
+                     'last_failure_type': 'worker_timeout',
+                     'future_field': {'preserved': ['synthetic']}}
+            pending = root / 'devices' / 'withings-collector-status.pending'
+            original = json.dumps(state)
+            pending.write_text(original)
+            with patch.object(withings_collector, 'require_nas_path', side_effect=Path):
+                restored = withings_collector.restore_status(root)
+            for key, value in state.items():
+                self.assertEqual(restored[key], value)
+            self.assertEqual(pending.read_text(), original)
+
+    def test_invalid_pending_refuses_to_replace_failure_state_with_defaults(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'devices').mkdir()
+            pending = root / 'devices' / 'withings-collector-status.pending'
+            for invalid in ('{"health":', '[]', 'null'):
+                with self.subTest(invalid=invalid):
+                    pending.write_text(invalid)
+                    with patch.object(withings_collector, 'require_nas_path', side_effect=Path):
+                        with self.assertRaises(ValueError):
+                            withings_collector.restore_status(root)
+                    self.assertEqual(pending.read_text(), invalid)
+
+    def test_invalid_final_is_not_hidden_by_valid_pending(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'devices').mkdir()
+            (root / 'devices' / 'withings-collector-status.json').write_text('{')
+            (root / 'devices' / 'withings-collector-status.pending').write_text('{}')
+            with patch.object(withings_collector, 'require_nas_path', side_effect=Path):
+                with self.assertRaises(json.JSONDecodeError):
+                    withings_collector.restore_status(root)
+
     def test_restart_retains_failure_without_counting_it_as_another_attempt(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

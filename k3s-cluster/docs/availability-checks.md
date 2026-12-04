@@ -43,8 +43,8 @@ a fresh external LAN check proved root200, cookie-free API403 and a fresh normal
 password login with authenticated API200. Only then were both observers' flags
 cleared. Future clearing likewise requires fresh external denial and successful
 normal login. Endpoint availability continues to be measured on every poll.
-The collector's independent repair remains in progress; this authentication
-acceptance does not establish an overall green wall.
+The collector's separate status-publication recovery preserves saved failures;
+this authentication acceptance does not establish an overall green wall.
 
 `tools/availability_node.py` installs the bounded oneshot and receipt sources.
 `tools/upgrade_availability_probe.py` updates only its executable after saving

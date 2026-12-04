@@ -94,8 +94,15 @@ scrapes, with two Ready replicas each of the wall, Prometheus and Alertmanager.
 Both the standalone wall and native HA panel showed two real warnings: the
 retained collector fault and the downloader's then-unauthenticated LAN API.
 There were no critical or unknown alarms at that checkpoint. The downloader
-warning has since been resolved as described above. The collector's independent
-repair remains in progress, so this does not establish an overall green wall.
+warning has since been resolved as described above. A genuine morning capture
+was verified in the NAS database on 4 December. A later collector startup fault
+was traced to interrupted status publication and stale CIFS metadata. Its
+recovery fix preserves saved failures, so heartbeat recovery alone does not
+establish an overall green wall.
+After deployment, one collector and one worker remained stable across two worker
+heartbeat intervals. The shared wall then showed 36 of 36 fresh receipts, seven
+healthy scrapes and one retained collector warning, with no critical or unknown
+alarms. A normal complete capture/import must establish its recovery.
 This is current adapter coverage, not proof that every desired alarm below is implemented.
 
 The following shared-wall adapters are still pending:
