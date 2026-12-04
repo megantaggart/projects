@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -12,6 +13,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 from healthdb import bangle_capture as capture
+from healthdb import gateway_paths
 from healthdb.bangle_transport import FrameDecoder, UART_NOTIFY, UART_WRITE
 from healthdb.storage import StorageError
 
@@ -87,6 +89,120 @@ class FakeClient:
                              "data_b64": base64.b64encode(self.source[offset:offset + length]).decode()}))
         else:
             raise AssertionError("Non-read-only command")
+
+
+class BangleStorageBoundaryTests(unittest.TestCase):
+    def receipt(self, root, **changes):
+        path = gateway_paths.bluetooth_receipt(root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        value = {"status": "nas_bluetooth_storage_active", "service_pid": 42,
+                 "gateway": gateway_paths.gateway_name(),
+                 "bluez_directory": str(gateway_paths.bluetooth_directory(root)), **changes}
+        path.write_text(json.dumps(value))
+        return path
+
+    def test_current_gateway_receipt_and_live_pid_authorize_only_its_nas_directory(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+             patch.dict(os.environ, {"HEALTHDB_GATEWAY": "synthetic-gateway"}, clear=True):
+            root = Path(temporary); receipt = self.receipt(root)
+            with patch.object(capture, "require_nas_path", side_effect=Path) as guard, \
+                 patch.object(capture.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="42\n")) as command:
+                capture.require_bluetooth_nas_storage(root)
+            self.assertEqual([item.args[0] for item in guard.call_args_list],
+                             [receipt, root / "bluetooth-gateways" / "synthetic-gateway"])
+            self.assertEqual(command.call_args.args[0],
+                             ["systemctl", "show", "bluetooth", "--property=MainPID", "--value"])
+
+    def test_same_pid_from_other_gateway_or_bluez_directory_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+             patch.dict(os.environ, {"HEALTHDB_GATEWAY": "synthetic-gateway"}, clear=True):
+            root = Path(temporary)
+            for changes in ({"gateway": "other-gateway"},
+                            {"bluez_directory": str(root / "bluetooth")},
+                            {"bluez_directory": str(root / "bluetooth-gateways" / "other-gateway")}):
+                with self.subTest(changes=changes):
+                    self.receipt(root, **changes)
+                    with patch.object(capture, "require_nas_path", side_effect=Path), \
+                         patch.object(capture.subprocess, "run") as command:
+                        with self.assertRaises(RuntimeError): capture.require_bluetooth_nas_storage(root)
+                        command.assert_not_called()
+
+    def test_gateway_never_falls_back_to_a_valid_legacy_receipt(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.dict(os.environ, {}, clear=True): self.receipt(root)
+            with patch.dict(os.environ, {"HEALTHDB_GATEWAY": "synthetic-gateway"}, clear=True), \
+                 patch.object(capture, "require_nas_path", side_effect=Path), \
+                 patch.object(capture.subprocess, "run") as command:
+                with self.assertRaises(FileNotFoundError): capture.require_bluetooth_nas_storage(root)
+                command.assert_not_called()
+
+    def test_stale_zero_invalid_pid_or_failed_service_query_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+             patch.dict(os.environ, {"HEALTHDB_GATEWAY": "synthetic-gateway"}, clear=True):
+            root = Path(temporary)
+            for saved, actual, code in ((41, "42", 0), (0, "0", 0), (42, "0", 0),
+                                       (42, "not-a-pid", 0), (42, "42", 1),
+                                       (True, "1", 0), ("42", "42", 0)):
+                with self.subTest(saved=saved, actual=actual, code=code):
+                    self.receipt(root, service_pid=saved)
+                    with patch.object(capture, "require_nas_path", side_effect=Path), \
+                         patch.object(capture.subprocess, "run", return_value=SimpleNamespace(returncode=code, stdout=actual)):
+                        with self.assertRaises(RuntimeError): capture.require_bluetooth_nas_storage(root)
+
+    def test_unset_gateway_preserves_legacy_receipt_and_bluetooth_paths(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {}, clear=True):
+            root = Path(temporary); receipt = self.receipt(root)
+            self.assertEqual(receipt, root / "devices" / "bluetooth-storage-setup.json")
+            with patch.object(capture, "require_nas_path", side_effect=Path) as guard, \
+                 patch.object(capture.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="42")):
+                capture.require_bluetooth_nas_storage(root)
+            self.assertEqual(guard.call_args.args[0], root / "bluetooth")
+
+    def test_authenticated_bond_cannot_be_borrowed_from_legacy_or_another_gateway(self):
+        address, controller = "00:00:00:00:00:01", "00:00:00:00:00:02"
+        value = "[LongTermKey]\nKey=" + "A" * 32 + "\nAuthenticated=1\n"
+        with tempfile.TemporaryDirectory() as temporary, \
+             patch.dict(os.environ, {"HEALTHDB_GATEWAY": "synthetic-gateway"}, clear=True):
+            root = Path(temporary)
+            selected = gateway_paths.bluetooth_directory(root)
+            views = {directory: Mock() for directory in (
+                selected, root / "bluetooth", root / "bluetooth-gateways" / "other-gateway")}
+            # Colon-delimited MACs are glob patterns only, never Windows filenames.
+            for index, (directory, view) in enumerate(views.items()):
+                bond = root / f"synthetic-bond-{index}.ini"
+                bond.write_text(value)
+                view.glob.return_value = [] if directory == selected else [bond]
+            def guard(path):
+                candidate = Path(path)
+                return views[candidate] if candidate in views else candidate
+            with patch.object(capture, "require_nas_path", side_effect=guard):
+                self.assertFalse(capture.bond_saved_on_nas(root, address, controller))
+                views[selected].glob.assert_called_once_with(controller + "/" + address + "/info")
+                views[selected].glob.return_value = [root / "synthetic-bond-0.ini"]
+                self.assertTrue(capture.bond_saved_on_nas(root, address, controller))
+            for directory, view in views.items():
+                if directory != selected: view.glob.assert_not_called()
+
+    def test_unauthenticated_ltk_linkkey_and_malformed_key_never_authorize_bangle(self):
+        address, controller = "00:00:00:00:00:01", "00:00:00:00:00:02"
+        with tempfile.TemporaryDirectory() as temporary, \
+             patch.dict(os.environ, {"HEALTHDB_GATEWAY": "synthetic-gateway"}, clear=True):
+            root = Path(temporary); selected = gateway_paths.bluetooth_directory(root)
+            bond = root / "synthetic-bond.ini"
+            view = Mock(); view.glob.return_value = [bond]
+            def guard(path):
+                candidate = Path(path)
+                return view if candidate == selected else candidate
+            with patch.object(capture, "require_nas_path", side_effect=guard):
+                for section, key, authenticated in (("LongTermKey", "A" * 32, "0"),
+                                                   ("LinkKey", "A" * 32, "1"),
+                                                   ("LongTermKey", "Z" * 32, "1")):
+                    with self.subTest(section=section, authenticated=authenticated):
+                        bond.write_text(f"[{section}]\nKey={key}\nAuthenticated={authenticated}\n")
+                        self.assertFalse(capture.bond_saved_on_nas(root, address, controller))
+                self.assertTrue(all(item.args == (controller + "/" + address + "/info",)
+                                    for item in view.glob.call_args_list))
 
 
 class BangleCaptureTests(unittest.TestCase):

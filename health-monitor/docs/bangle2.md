@@ -1,7 +1,15 @@
 # Bangle.js 2 preparation
 
-Status: code prepared with synthetic checks; no watch has been connected,
-installed, paired, flashed or tested by this work.
+The workstation wrappers now target the active Bluetooth Pi and derive its
+interpreter and gateway from the scale collector unit. Gateway-scoped NAS storage
+and the current Bluetooth process must be verified before an operation proceeds.
+Defaults remain radio-free preflight/plan operations; an available advertisement
+does not authorize pairing, prove firmware compatibility or indicate an installed
+logger. See [the installation procedure](bangle2-install.md) for physical checks.
+
+Logger, parser and capture behavior have synthetic regression coverage. Runtime
+pairing, audit and installation evidence belongs only in NAS receipts; the
+presence of these tools does not imply that a logger is installed or collecting.
 
 ## Capture path
 
@@ -44,13 +52,14 @@ The parser and transport helpers perform no network, filesystem or radio operati
   identity requires review.
 
 `healthdb.bangle_capture` and `tools/check_bangle.py` provide the bounded host
-check. The wrapper transfers code only to the prepared radio host,
-`shackubu.home.arpa`, and returns a fixed status summary. All private profiles,
+check. The wrapper transfers code only to the active Bluetooth Pi,
+`k3s-cp-03.home.arpa`, and returns a fixed status summary. All private profiles,
 identifiers, notification bytes, receive clocks and review results remain on NAS.
 Default invocation performs an idle preflight without discovery or connection.
 The explicit discovery/capture modes select the NAS-profiled stable controller
-identity, recheck its current adapter mapping, require its existing authenticated
-NAS bond and never pair, install code or change controller settings.
+identity and recheck its current adapter mapping. Capture additionally requires
+an existing authenticated NAS bond. These modes never pair, install code or
+change controller settings.
 
 Capture subscribes to Nordic UART and validates a request-matched `info` reply
 against the physically confirmed firmware/logger and authenticated link. It
@@ -83,6 +92,41 @@ the selected duration and permitted reconnect rather than stopping at two minute
 Database import/backup integration and an unattended long-running service remain
 separate steps after physical verification. Browser data exports and local
 download folders are not part of this path.
+
+The bounded capture checker alone does not acknowledge or delete synced files.
+Use the version-2 automatic reader below for that lifecycle. A watch retains a
+bounded byte count and at most 64 session files; exhausted storage stops buffering
+and retains visible loss evidence rather than deleting unacknowledged readings.
+Byte-complete exports never authorize deleting active logs.
+
+## Automatic version-2 sync
+
+`healthdb.bangle_sync` reconnects to the profiled radio/watch without pairing or
+resetting Bluetooth. Its NAS profile requires explicit automatic-sync, temporary
+backlog and clock-sync permissions, confirmed firmware and logger version, and
+an authenticated gateway-scoped bond. The NAS-only app variant pins the selected
+controller as the trusted host; the repository app keeps its live-only default.
+
+Each cycle verifies host time synchronisation, corrects the watch clock through
+the trusted authenticated channel, and starts a new logger session. Clock evidence
+scopes UTC to that session; older uncertain timestamps remain unknown. The reader
+exports only sealed logs, preserves and verifies full bytes on NAS, imports them
+under the existing database writer lease, and flushes a receipt before sending an
+exact-length/CRC acknowledgement. The watch can erase only that verified closed
+log. Lost acknowledgements are retried without duplicating observations. Buffer
+loss, partial transfers, clock failures and NAS outages remain visible failures.
+
+```powershell
+python tools/deploy_bangle_sync.py --preflight
+python tools/deploy_bangle_sync.py --once
+python tools/deploy_bangle_sync.py --install-service
+```
+
+The default operation is preflight. Persistent installation requires existing
+user-service boot persistence and installs an ordinary-user service with zero
+swap, disabled core dumps and private outputs confined to NAS. The service retries
+when the watch returns; it heartbeats while waiting and never labels a failed
+cycle successful. Live hardware acceptance is recorded only in NAS receipts.
 
 The separate [secure installation procedure](bangle2-install.md) covers physical
 watch Settings, NAS-backed authenticated pairing and byte-verified installation.

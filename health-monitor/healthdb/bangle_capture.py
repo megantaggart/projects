@@ -24,6 +24,7 @@ from .bangle import SCHEMA, parse_bangle
 from .bangle_transport import (ExportAssembler, FrameDecoder, UART_NOTIFY, UART_SERVICE,
                                UART_WRITE, command, write_chunks)
 from .bluetooth_adapter import require_identity, resolve_identity
+from .gateway_paths import bluetooth_directory, bluetooth_receipt, gateway_name
 from .storage import data_root, require_nas_path
 
 
@@ -72,20 +73,29 @@ def preserve_bytes(path, raw):
 
 
 def require_bluetooth_nas_storage(root):
-    record = json.loads(require_nas_path(root / "devices" / "bluetooth-storage-setup.json").read_text(encoding="utf-8"))
+    record = json.loads(require_nas_path(bluetooth_receipt(root)).read_text(encoding="utf-8"))
+    gateway = gateway_name()
+    if gateway and (record.get("gateway") != gateway
+                    or record.get("bluez_directory") != str(bluetooth_directory(root))):
+        raise RuntimeError("Bluetooth storage receipt belongs to another gateway")
     service = subprocess.run(["systemctl", "show", "bluetooth", "--property=MainPID", "--value"],
                              capture_output=True, text=True, timeout=5)
+    try:
+        live_pid = int(service.stdout.strip() or "0")
+    except ValueError:
+        live_pid = 0
     if (record.get("status") != "nas_bluetooth_storage_active" or service.returncode
-            or int(service.stdout.strip() or "0") != record.get("service_pid") or not record.get("service_pid")):
+            or type(record.get("service_pid")) is not int or record["service_pid"] <= 0
+            or live_pid <= 0 or live_pid != record["service_pid"]):
         raise RuntimeError("NAS Bluetooth storage is not verified for the running service")
-    require_nas_path(root / "bluetooth")
+    require_nas_path(bluetooth_directory(root))
 
 
 def bond_saved_on_nas(root, address, controller_address):
     for value in (address, controller_address):
         if not isinstance(value, str) or not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", value):
             raise ValueError("Invalid private Bluetooth identity")
-    directory = require_nas_path(root / "bluetooth")
+    directory = require_nas_path(bluetooth_directory(root))
     for path in directory.glob(controller_address.upper() + "/" + address.upper() + "/info"):
         config = configparser.ConfigParser(interpolation=None)
         config.read_string(require_nas_path(path).read_text(encoding="utf-8"))
@@ -387,10 +397,10 @@ async def capture(scan_seconds=15, capture_seconds=30, *, export_backlog=False, 
                 device = await asyncio.wait_for(found, scan_seconds)
             await require_identity(controller["name"], controller["address"])
             disconnected = asyncio.Event()
-            client = BleakClient(device, pair=False, bluez={"adapter": controller["name"]},
+            client = BleakClient(device, pair=False, timeout=60, bluez={"adapter": controller["name"]},
                                  disconnected_callback=lambda _: disconnected.set())
             try:
-                await asyncio.wait_for(client.connect(), 20)
+                await asyncio.wait_for(client.connect(), 60)
                 notify = client.services.get_characteristic(UART_NOTIFY)
                 write = client.services.get_characteristic(UART_WRITE)
                 if not notify or not write or "notify" not in notify.properties or "write" not in write.properties:

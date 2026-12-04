@@ -102,6 +102,13 @@ and deployment rather than reactivating that container.
 
 ## Bluetooth setup
 
+Bangle arrival checks use the current Bluetooth Pi rather than the retired
+ShackUbu reader. The remote wrappers select the interpreter and gateway from
+the running scale collector's unit, keep private processing in a protected
+Linux process, and verify that gateway's NAS-backed Bluetooth receipt. The
+default check remains an idle preflight; pairing and watch installation remain
+separate operations with physical watch confirmations.
+
 Preparation for additional devices, the USB radio swap and a new strip-reader
 optical bench is in [docs/device-arrivals.md](docs/device-arrivals.md). These
 tools retain raw evidence on NAS and require physical acceptance before enabling

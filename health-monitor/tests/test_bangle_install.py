@@ -242,6 +242,32 @@ class BangleInstallTests(unittest.IsolatedAsyncioTestCase):
 
 
 class BangleInstallPolicyTests(unittest.TestCase):
+    def test_approved_source_is_a_single_file_with_a_literal_private_configuration(self):
+        raw = b'prefix\n  var config = S.readJSON("hmon.config.json", 1) || {};\nsuffix'
+        profile = {"temporary_backlog_allowed": True, "automatic_sync_allowed": True,
+                   "clock_sync_allowed": True, "adapter_controller_address": "00:00:00:00:00:ab"}
+        actual = installer.approved_logger_source(raw, profile)
+        self.assertTrue(actual.startswith(b'prefix\n  var config = '))
+        self.assertTrue(actual.endswith(b'\nsuffix'))
+        config = json.loads(actual.split(b'var config = ', 1)[1].rsplit(b';\nsuffix', 1)[0])
+        self.assertEqual(config, {"backlog": True, "maxBytes": 262144,
+                                 "trustedHost": "00:00:00:00:00:AB", "allowTimeSync": True})
+        self.assertIn(b'S.readJSON', raw)
+        self.assertNotIn(b'S.readJSON', actual)
+
+    def test_approved_source_requires_each_explicit_permission_and_exact_controller(self):
+        raw = b'var config = S.readJSON("hmon.config.json", 1) || {};'
+        profile = {"temporary_backlog_allowed": True, "automatic_sync_allowed": True,
+                   "clock_sync_allowed": True, "adapter_controller_address": "00:00:00:00:00:02"}
+        for key in ("temporary_backlog_allowed", "automatic_sync_allowed", "clock_sync_allowed"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                installer.approved_logger_source(raw, dict(profile, **{key: False}))
+        with self.assertRaises(ValueError):
+            installer.approved_logger_source(raw, dict(profile, adapter_controller_address='untrusted'))
+        for source in (b'unknown app', raw + raw, raw + b'x' * installer.MAX_APP_BYTES):
+            with self.subTest(length=len(source)), self.assertRaises(ValueError):
+                installer.approved_logger_source(source, profile)
+
     def test_new_security_gate_defaults_do_not_overwrite_existing_private_settings(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -279,6 +305,21 @@ class BangleInstallPolicyTests(unittest.TestCase):
             self.assertNotIn(forbidden, raw)
         self.assertIn(b"encrypted", raw)
         self.assertIn(b"bonded", raw)
+
+    def test_pairing_without_file_access_precedes_logging_and_install_review(self):
+        profile = {"model": "Bangle.js 2", "model_confirmed": True,
+                   "address": "00:00:00:00:00:01",
+                   "adapter_controller_address": "00:00:00:00:00:02",
+                   "confirmed_firmware": "synthetic"}
+        security = installer.security_template()
+        security.update(physical_passkey_configured=True,
+                        programmable_enabled_confirmed=True, passkey="000001")
+        installer.validate_profile(profile, security, pairing=True)
+        security.update(installer_changes_allowed=True, official_bootloader_reviewed=True)
+        with self.assertRaises(ValueError):
+            installer.validate_profile(profile, security)
+        security["factory_logging_reviewed"] = True
+        installer.validate_profile(profile, security)
 
 
 if __name__ == "__main__":

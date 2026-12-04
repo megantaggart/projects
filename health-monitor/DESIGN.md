@@ -61,6 +61,31 @@ historic invented score or unverified unit conversion is imported as a fact.
 
 ## Storage boundary
 
+### Watch sync lifecycle
+
+The planned automatic watch collector keeps a bounded temporary device backlog
+only when the NAS profile permits it. It seals an active log before export, keeps
+the complete original bytes on verified NAS storage, flushes and verifies them,
+and records a durable receipt before acknowledging that exact sealed log. An
+acknowledgement must match its immutable length and checksum; active, changed,
+unverified or unrecognised files cannot be removed. Interrupted transfers retain
+the watch copy, and retries use stable session/sequence identities.
+
+Clock correction is separate from installation and requires an authenticated
+watch link plus verified host time synchronisation. A clock change ends the old
+logger session and starts a new one; a NAS clock receipt scopes trustworthy UTC
+to the corresponding session and sequence range. Existing data with unverified
+time stays preserved without guessed timestamps. Reconnection repeats the clock
+and storage checks. Automatic readers share the radio without resetting it or
+changing the scale reader's configuration.
+
+Watch arrival tools share the radio gateway's verified NAS storage boundary.
+They select that gateway's Bluetooth receipt and bond directory, require the
+receipt to identify the running BlueZ process, and preserve the watch's stricter
+authenticated-LTK requirement. Another gateway's receipt or bond cannot authorize
+the operation. Workstation wrappers send code only; private replies and watch
+content remain on NAS, with swap and core dumps disabled during remote processing.
+
 Only code, generic documentation and synthetic fixtures belong here. All originals,
 parsed records, SQLite files, journals, backups, review reports and personal
 handover notes belong on the NAS. The storage guard checks the network filesystem

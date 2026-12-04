@@ -12,6 +12,7 @@ from contextlib import suppress
 from datetime import datetime, timezone
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -31,6 +32,9 @@ TARGET = "healthmon.boot.js"
 MAX_APP_BYTES = 16384
 MAX_PRIOR_BYTES = 32768
 BLOCK = 128
+MAX_AUDIT_FILES = 64
+MAX_AUDIT_FILE_BYTES = 4096
+MAX_AUDIT_TOTAL_BYTES = 65536
 PREFIX = b"HMIN1 "
 SECURITY = "var q=NRF.getSecurityStatus();if(!q.connected||!q.encrypted||!q.mitm_protected||!q.bonded)throw Error('Authenticated link required');"
 
@@ -62,18 +66,24 @@ def load_security(root):
     return result
 
 
-def validate_profile(profile, security, *, pairing=False):
+def validate_profile(profile, security, *, pairing=False, auditing=False):
+    if pairing and auditing:
+        raise ValueError("Choose one explicit watch operation")
     if (profile.get("model") != "Bangle.js 2" or profile.get("model_confirmed") is not True
             or not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", profile.get("address") or "")
             or not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", profile.get("adapter_controller_address") or "")):
         raise ValueError("Physical model and stable private watch/controller identities must be confirmed")
-    for field in ("physical_passkey_configured", "programmable_enabled_confirmed", "factory_logging_reviewed"):
+    for field in ("physical_passkey_configured", "programmable_enabled_confirmed"):
         if security.get(field) is not True:
             raise ValueError("Physical Settings and logging review gates are incomplete")
     if pairing:
         if not isinstance(security.get("passkey"), str) or not re.fullmatch(r"[0-9]{6}", security["passkey"]):
             raise ValueError("Store the physically configured six-digit passkey only in the NAS security profile")
-    elif (security.get("installer_changes_allowed") is not True
+    elif auditing:
+        if not isinstance(profile.get("confirmed_firmware"), str) or not profile["confirmed_firmware"]:
+            raise ValueError("Physical firmware confirmation is required before metadata access")
+    elif (security.get("factory_logging_reviewed") is not True
+          or security.get("installer_changes_allowed") is not True
           or security.get("official_bootloader_reviewed") is not True
           or not isinstance(profile.get("confirmed_firmware"), str) or not profile["confirmed_firmware"]):
         raise ValueError("Confirm firmware and one-file install permission in the private NAS profiles")
@@ -81,6 +91,25 @@ def validate_profile(profile, security, *, pairing=False):
 
 def js(value):
     return json.dumps(value, ensure_ascii=True, separators=(",", ":"))
+
+
+def approved_logger_source(raw, profile):
+    """Compile one NAS-only configuration into the reviewed one-file app."""
+    if (any(profile.get(key) is not True for key in
+            ("temporary_backlog_allowed", "automatic_sync_allowed", "clock_sync_allowed"))
+            or not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}",
+                                profile.get("adapter_controller_address") or "")):
+        raise ValueError("Approved buffering, sync, clock and pinned controller are required")
+    marker = b'var config = S.readJSON("hmon.config.json", 1) || {};'
+    if raw.count(marker) != 1:
+        raise ValueError("Reviewed logger configuration marker is not unique")
+    config = {"backlog": True, "maxBytes": 262144,
+              "trustedHost": profile["adapter_controller_address"].upper(), "allowTimeSync": True}
+    result = raw.replace(marker, ("var config = " + js(config) + ";").encode("ascii"))
+    if not 1 <= len(result) <= MAX_APP_BYTES:
+        raise ValueError("Configured logger exceeds installer bounds")
+    result.decode("ascii")
+    return result
 
 
 def rpc_command(expression, request_id, *, secure=True):
@@ -273,7 +302,7 @@ async def find_watch(profile, controller):
     return device
 
 
-async def pair_watch(root, profile, security, controller):
+async def pair_watch(root, profile, security, controller, directory=None):
     """Explicit single-device passkey entry; never becomes the default agent."""
     if bond_saved_on_nas(root, profile["address"], controller["address"]):
         return "already_authenticated"
@@ -282,31 +311,42 @@ async def pair_watch(root, profile, security, controller):
     from dbus_fast.aio import MessageBus
     from dbus_fast.service import ServiceInterface, method
     target = "/org/bluez/" + controller["name"] + "/dev_" + profile["address"].replace(":", "_")
+    events = []
+    def event(name):
+        events.append({"event": name, "at": now()})
+        if directory is not None:
+            save_json(directory / "pair-agent-events.json", {"events": events})
+
     class Agent(ServiceInterface):
         def __init__(self):
             super().__init__("org.bluez.Agent1")
         @method()
         def Release(self):
-            pass
+            event("released")
         @method()
         def Cancel(self):
-            pass
+            event("cancelled")
         @method()
         def RequestPasskey(self, device: "o") -> "u":
+            event("passkey_requested" if device == target else "foreign_target_rejected")
             if device != target:
                 raise DBusError("org.bluez.Error.Rejected", "Only the selected watch is authorised")
             return int(security["passkey"])
         @method()
         def RequestConfirmation(self, device: "o", passkey: "u"):
+            event("confirmation_rejected")
             raise DBusError("org.bluez.Error.Rejected", "Numeric confirmation/Just Works is not authorised")
         @method()
         def RequestAuthorization(self, device: "o"):
+            event("unauthenticated_authorization_rejected")
             raise DBusError("org.bluez.Error.Rejected", "Unauthenticated pairing is not authorised")
         @method()
         def RequestPinCode(self, device: "o") -> "s":
+            event("legacy_pin_rejected")
             raise DBusError("org.bluez.Error.Rejected", "Legacy PIN pairing is not authorised")
         @method()
         def AuthorizeService(self, device: "o", uuid: "s"):
+            event("unsolicited_service_rejected")
             raise DBusError("org.bluez.Error.Rejected", "Unsolicited service authorisation is not permitted")
     bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
     manager = device = None
@@ -329,7 +369,9 @@ async def pair_watch(root, profile, security, controller):
         registered = True
         await require_identity(controller["name"], controller["address"])
         pairing_started = True
+        event("pair_requested")
         await asyncio.wait_for(device.call_pair(), 60)
+        event("pair_completed")
         for _ in range(10):
             if bond_saved_on_nas(root, profile["address"], controller["address"]):
                 return "authenticated_pairing_saved_on_nas"
@@ -351,23 +393,108 @@ async def pair_watch(root, profile, security, controller):
             bus.disconnect()
 
 
-async def install_watch(root, profile, controller, raw, directory):
+async def audit_metadata(rpc, directory, controller):
+    """Read only app metadata and Health settings, never code or history."""
+    async def ask(expression):
+        await require_identity(controller["name"], controller["address"])
+        return await rpc.ask(expression)
+
+    listing = await ask(
+        "var f=require('Storage').list(/\\.info$/);"
+        "if(f.length>64||f.some(function(n){return !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,58}\\.info$/.test(n);}))"
+        "throw Error('App metadata listing exceeds bounds');return {files:f};")
+    files = listing.get("files") if isinstance(listing, dict) else None
+    if (not isinstance(files, list) or len(files) > MAX_AUDIT_FILES
+            or any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,58}\.info", name) for name in files)
+            or len(set(files)) != len(files)):
+        raise ValueError("Invalid app metadata listing")
+    save_json(directory / "app-metadata-list.json", listing)
+    sources = require_nas_path(directory / "metadata-source")
+    sources.mkdir(parents=True, exist_ok=False)
+    records, total = [], 0
+    for name in [*files, "health.json"]:
+        metadata = await ask(
+            "var s=require('Storage'),v=s.read(" + js(name) + ");"
+            "if(v===undefined)return {exists:false,length:0};"
+            "if(v.length>4096)throw Error('Metadata file exceeds bounds');"
+            "var j=s.readJSON(" + js(name) + ");"
+            "if(!j||typeof j!=='object'||Array.isArray(j))throw Error('Metadata is not an object');"
+            "return {exists:true,length:v.length};")
+        if (not isinstance(metadata, dict) or type(metadata.get("exists")) is not bool
+                or type(metadata.get("length")) is not int
+                or not 0 <= metadata["length"] <= MAX_AUDIT_FILE_BYTES
+                or not metadata["exists"] and metadata["length"] != 0):
+            raise ValueError("Invalid metadata file bounds")
+        if not metadata["exists"]:
+            if name != "health.json":
+                raise ValueError("Listed app metadata disappeared")
+            records.append({"file": name, "exists": False})
+            continue
+        total += metadata["length"]
+        if total > MAX_AUDIT_TOTAL_BYTES:
+            raise ValueError("Metadata audit total exceeds bounds")
+        raw = bytearray()
+        for offset in range(0, metadata["length"], BLOCK):
+            count = min(BLOCK, metadata["length"] - offset)
+            encoded = await ask("return btoa(require('Storage').read(" + js(name) + "," + str(offset) + "," + str(count) + "));")
+            chunk = base64.b64decode(encoded, validate=True)
+            if len(chunk) != count:
+                raise ValueError("Metadata file changed or readback is incomplete")
+            raw.extend(chunk)
+        preserve_bytes(sources / name, bytes(raw))
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            raise ValueError("Metadata source must be a JSON object")
+        records.append({"file": name, "exists": True, "length": len(raw),
+                        "sha256": hashlib.sha256(raw).hexdigest(), "metadata": parsed})
+    save_json(directory / "metadata-audit.json", {"status": "audit_saved", "finished_at": now(),
+              "files": records, "watch_writes": False, "measurement_history_read": False,
+              "generated_code_read": False, "settings_changed": False})
+    return "audit_saved"
+
+
+async def install_watch(root, profile, controller, raw, directory, *, audit=False):
     from bleak import BleakClient
     if not bond_saved_on_nas(root, profile["address"], controller["address"]):
         raise ValueError("An authenticated NAS bond is required before installation")
+    def phase(name):
+        save_json(directory / "phase.json", {"phase": name, "updated_at": now()})
+
+    phase("finding_profiled_watch")
     device = await find_watch(profile, controller)
-    client = BleakClient(device, pair=False, bluez={"adapter": controller["name"]})
+    client = BleakClient(device, pair=False, timeout=60, bluez={"adapter": controller["name"]})
     rpc = UART(client, directory)
     try:
-        await asyncio.wait_for(client.connect(), 20)
+        phase("connecting")
+        logger = logging.getLogger("bleak")
+        previous_level = logger.level
+        trace = logging.FileHandler(require_nas_path(directory / "connection-debug.log"), encoding="utf-8")
+        logger.addHandler(trace)
+        logger.setLevel(logging.DEBUG)
+        try:
+            await asyncio.wait_for(client.connect(), 60)
+        finally:
+            logger.removeHandler(trace)
+            logger.setLevel(previous_level)
+            trace.close()
+        phase("checking_controller")
         await require_identity(controller["name"], controller["address"])
+        phase("subscribing_uart")
         await rpc.start()
-        status = await rpc.ask("var s=NRF.getSecurityStatus();return {board:process.env.BOARD,firmware:process.env.VERSION,connected:!!s.connected,encrypted:!!s.encrypted,mitm_protected:!!s.mitm_protected,bonded:!!s.bonded};", secure=False)
+        phase("checking_live_security")
+        status = await rpc.ask("var s=NRF.getSecurityStatus();return {board:process.env.BOARD,firmware:process.env.VERSION,connected:!!s.connected,encrypted:!!s.encrypted,mitm_protected:!!s.mitm_protected,bonded:!!s.bonded"
+                               + (",watch_epoch_ms:Math.round(getTime()*1000)" if audit else "") + "};", secure=False)
         if (not isinstance(status, dict) or status.get("board") != "BANGLEJS2"
                 or status.get("firmware") != profile["confirmed_firmware"]
                 or any(status.get(key) is not True for key in ("connected", "encrypted", "mitm_protected", "bonded"))):
             raise ValueError("Active authenticated link/model/firmware not proved; no file access attempted")
+        if audit and (type(status.get("watch_epoch_ms")) is not int or abs(status["watch_epoch_ms"]) > 2**53 - 1):
+            raise ValueError("Watch clock metadata must be an exact finite integer")
         save_json(directory / "active-link.json", status)
+        if audit:
+            phase("reading_app_metadata")
+            return await audit_metadata(rpc, directory, controller)
+        phase("installing_verified_file")
         return await install_file(rpc, raw, directory)
     finally:
         try:
@@ -377,17 +504,39 @@ async def install_watch(root, profile, controller, raw, directory):
                 await asyncio.wait_for(client.disconnect(), 5)
 
 
-async def run(mode, source=None):
+async def run(mode, source=None, *, profile_variant=False):
+    if mode not in ("plan", "pair", "audit", "install"):
+        raise ValueError("Unknown watch operation")
+    if profile_variant and mode not in ("plan", "install"):
+        raise ValueError("A profile variant applies only to plan or installation")
     root = data_root()
     require_bluetooth_nas_storage(root)
     profile, security = load_profile(root), load_security(root)
-    source = require_nas_path(source or Path(__file__).resolve().parents[1] / "devices" / "bangle2" / TARGET)
-    if source.name != TARGET:
-        raise ValueError("Only the prepared healthmon.boot.js source is allowed")
-    raw = source.read_bytes()
-    if not 1 <= len(raw) <= MAX_APP_BYTES:
-        raise ValueError("Logger source exceeds installer bounds")
-    raw.decode("ascii")
+    raw = None
+    if mode in ("plan", "install"):
+        source = require_nas_path(source or Path(__file__).resolve().parents[1] / "devices" / "bangle2" / TARGET)
+        if source.name != TARGET:
+            raise ValueError("Only the prepared healthmon.boot.js source is allowed")
+        raw = source.read_bytes()
+        if not 1 <= len(raw) <= MAX_APP_BYTES:
+            raise ValueError("Logger source exceeds installer bounds")
+        raw.decode("ascii")
+        if profile_variant:
+            original_hash = hashlib.sha256(raw).hexdigest()
+            raw = approved_logger_source(raw, profile)
+            variant_hash = hashlib.sha256(raw).hexdigest()
+            variant = require_nas_path(root / "devices" / "bangle2" / "approved-code" / variant_hash)
+            variant.mkdir(parents=True, exist_ok=True)
+            target = require_nas_path(variant / TARGET)
+            if target.exists():
+                if target.read_bytes() != raw:
+                    raise ValueError("Approved logger source conflict")
+            else:
+                preserve_bytes(target, raw)
+            save_json(variant / "generation.json", {"original_sha256": original_hash,
+                      "approved_sha256": variant_hash, "created_at": now(),
+                      "temporary_backlog_enabled": True, "trusted_controller_pinned": True,
+                      "clock_sync_enabled": True, "additional_watch_files_written": False})
     if mode == "plan":
         save_json(root / "devices" / "bangle2" / "install-plan.json", {
             "target": TARGET, "source_sha256": hashlib.sha256(raw).hexdigest(),
@@ -395,21 +544,22 @@ async def run(mode, source=None):
             "physical_steps_required": True, "install_performed": False,
         })
         return {"status": "install_plan_prepared", "details_saved_on_nas": True}
-    validate_profile(profile, security, pairing=mode == "pair")
+    validate_profile(profile, security, pairing=mode == "pair", auditing=mode == "audit")
     controller = await resolve_identity(profile)
     directory = require_nas_path(root / "devices" / "bangle2" / "installations" / uuid.uuid4().hex)
     directory.mkdir(parents=True, exist_ok=False)
     save_json(directory / "operation.json", {"mode": mode, "started_at": now(), "controller": controller,
                                              "address": profile["address"], "status": "started"})
     try:
-        operation = (pair_watch(root, profile, security, controller) if mode == "pair"
-                     else install_watch(root, profile, controller, raw, directory))
+        operation = (pair_watch(root, profile, security, controller, directory) if mode == "pair"
+                     else install_watch(root, profile, controller, raw, directory, audit=mode == "audit"))
         result = await asyncio.wait_for(operation, 180)
         save_json(directory / "result.json", {"status": result, "finished_at": now()})
         return {"status": result, "details_saved_on_nas": True}
     except BaseException as error:
         with suppress(Exception):
             save_json(directory / "failure.json", {"failed_at": now(), "error_type": type(error).__name__,
+                                                    "dbus_error_type": getattr(error, "type", None),
                                                     "error": str(error), "automatic_rollback": False})
         raise
 
@@ -419,11 +569,17 @@ def main(argv=None):
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--plan", action="store_true", help="Prepare a NAS plan without Bluetooth activity (default)")
     modes.add_argument("--pair", action="store_true", help="Explicit physical passkey pairing from NAS-only profiles")
+    modes.add_argument("--audit", action="store_true", help="Read authenticated app metadata and Health settings only")
     modes.add_argument("--install", action="store_true", help="Explicit verified one-file installation; does not start logger")
     parser.add_argument("--source", type=Path, help="Generic NAS path to the prepared healthmon.boot.js")
+    parser.add_argument("--profile-variant", action="store_true", help="Use approved NAS-only buffering/clock configuration")
     args = parser.parse_args(argv)
+    if args.profile_variant and (args.pair or args.audit):
+        parser.error("--profile-variant applies only to plan or install")
     try:
-        result = asyncio.run(run("pair" if args.pair else "install" if args.install else "plan", args.source))
+        options = {"profile_variant": True} if args.profile_variant else {}
+        result = asyncio.run(run("pair" if args.pair else "audit" if args.audit else "install" if args.install else "plan",
+                                 args.source, **options))
         print(json.dumps(result))
         return 0
     except Exception as error:

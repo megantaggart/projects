@@ -9,6 +9,17 @@ from tools import install_bangle_remote
 
 
 class InstallerWrapperTests(unittest.TestCase):
+    def test_profile_configuration_is_explicit_and_never_applies_to_pair_or_audit(self):
+        for arguments in (['--plan', '--profile-variant'], ['--install', '--profile-variant']):
+            with patch.object(install_bangle_remote, 'run_remote', return_value=0) as run:
+                self.assertEqual(install_bangle_remote.main(arguments), 0)
+            self.assertIs(run.call_args.args[0]['profile_variant'], True)
+        for mode in ('--pair', '--audit'):
+            with patch.object(install_bangle_remote, 'run_remote') as run, contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    install_bangle_remote.main([mode, '--profile-variant'])
+                run.assert_not_called()
+
     def test_default_stages_only_plan_and_never_passes_personal_arguments(self):
         completed=subprocess.CompletedProcess([],0,stdout=b'{"status":"install_plan_prepared","details_saved_on_nas":true}',stderr=b'')
         for arguments in ([],['--plan']):

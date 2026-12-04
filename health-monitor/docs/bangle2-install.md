@@ -5,6 +5,21 @@ The tool is runnable on the NAS radio agent after the physical gates below; real
 firmware/Settings compatibility remains an arrival check. It is separate from
 the read-only collector described in [bangle2.md](bangle2.md).
 
+The workstation wrappers target the current Bluetooth Pi, `k3s-cp-03.home.arpa`.
+They derive the ordinary-user Python interpreter and gateway from the active
+scale collector unit and fail if that runtime cannot be verified. Private work
+runs in a user service with swap and core dumps disabled and Python dumpability
+disabled before private inputs are read. The gateway-scoped NAS receipt must
+match the running Bluetooth service; the retired gateway's receipt is not used.
+This preparation does not restart or reconfigure the scale reader.
+
+For approved temporary buffering and automatic clock sync, use
+`--plan --profile-variant`, then the reviewed `--install --profile-variant`.
+The installer creates a NAS-only source variant with a bounded backlog and the
+selected controller pinned as its trusted host. The repository app remains
+live-only. All three NAS profile permissions (temporary buffering, automatic
+sync and clock sync) must be true; no second watch configuration file is written.
+
 ## What is installed
 
 `tools/install_bangle.py` installs exactly one prepared file:
@@ -77,10 +92,13 @@ provide this sequence:
    Do not use a firmware update, factory reset, recovery-menu pairing deletion,
    reset-settings operation or blanket app removal to establish this connection.
 5. Physically record the firmware/model shown by the installed watch information
-   app. If this cannot be verified, keep the firmware confirmation pending and
+   app (**About** in the app launcher, separate from Settings). If this cannot be
+   verified, keep the firmware confirmation pending and
    stop before installation; do not send a plaintext helper to obtain it.
 
-Review factory-installed logging apps before wearing/collecting. Existing Health
+Review factory-installed logging apps before installing the logger or
+wearing/collecting. This review does not block authenticated pairing, which
+changes the bond but reads no watch files or measurements. Existing Health
 Tracking and other apps can independently store health data on the watch; the
 new logger's live-only default does not disable them. Resolve that storage choice
 on the watch before setting `factory_logging_reviewed` true. Do not delete their
@@ -88,7 +106,8 @@ existing history or use their browser download feature as part of this procedure
 
 In NAS `install-security.json`, set `physical_passkey_configured`,
 `programmable_enabled_confirmed` and `factory_logging_reviewed` true only after
-these checks. Leave `installer_changes_allowed` false until the source/plan has
+their respective checks. Pairing requires the first two; installation also
+requires the logging review. Leave `installer_changes_allowed` false until the source/plan has
 been reviewed. This document contains no actual passkey or device identity.
 
 The [official security reference](https://www.espruino.com/BLE%20Security) distinguishes
@@ -131,6 +150,12 @@ is needed; preserve the actual authenticated bond. Do not turn the watch passkey
 off as a cleanup step.
 
 ## 4. Explicit one-file upload and exact verification
+
+Before installation, `--audit` performs a bounded authenticated read of board,
+firmware, installed app metadata and health-app settings. It archives the replies
+on NAS without installing, starting or deleting code, changing settings or reading
+measurement histories. A successful audit is evidence for reviewing the actual
+bootloader and logging apps, rather than a substitute for that review.
 
 Review the code hash/size in the NAS install plan and keep the watch charged.
 Confirm the installed official Bootloader's normal loading path before setting
@@ -194,10 +219,13 @@ this mechanism, or the physical action does not expose the new logger, stop and
 review that firmware/bootloader on NAS; do not assume successful installation
 means activation succeeded or force evaluation as a workaround.
 
-Record the actual logger/firmware confirmation on NAS, then use the read-only
-collector's discovery/capture checks from [bangle2.md](bangle2.md). Verify an
-authenticated request-matched `info` reply, `live_only` mode, no newly created
-health files from this logger, and the actual UTC clock evidence. A short check
+Record the actual logger/firmware confirmation on NAS, then use the collector's
+discovery/capture checks from [bangle2.md](bangle2.md). Verify an authenticated
+request-matched `info` reply and the mode selected by the reviewed NAS plan:
+`live_only` for the repository default, or `bounded_backlog_and_live` for the
+explicitly approved profile variant. The live-only mode must create no new
+health files; the profile variant must report the approved capacity and a
+configured trusted host. Verify actual UTC clock evidence separately. A short check
 can identify the app without observing a ten-minute health event. Installation
 does not approve database import, enable a background service, validate the HRM
 or authorise watch buffering. Keep Programmable available only as required by the
