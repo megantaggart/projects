@@ -38,6 +38,7 @@ function requireWatchRegex(pattern) {
 function watch(config = {}, security = {...AUTH}, options = {}) {
   const data = new Map(options.initial || []), handlers = {}, writes = [], timers = [], power = [];
   const erased = [], reads = [], listenerCounts = {}, clockChanges = [];
+  const radioHandlers = {}, securityChanges = [];
   let sent = [], now = 1735689600, random = 100;
   const control = {free:1000000, eraseFails:false, writeFails:false, shortWrite:false,
                    readCutoff:Infinity, listedExtra:[], ...options.control};
@@ -77,7 +78,12 @@ function watch(config = {}, security = {...AUTH}, options = {}) {
   math.random = () => (++random) / 4294967296;
   const sandbox = {
     global:{}, Math:math, require:name => { assert.equal(name, "Storage"); return storage; },
-    NRF:{getSecurityStatus:() => security, resolveAddress:() => options.resolvedAddress},
+    NRF:{getSecurityStatus:() => security, resolveAddress:() => options.resolvedAddress,
+      on:(name, callback) => { radioHandlers[name] = callback; },
+      setSecurity:value => {
+        if (control.securityFails) throw Error("Synthetic security failure");
+        securityChanges.push(JSON.parse(JSON.stringify(value)));
+      }},
     Bluetooth:{println:line => sent.push(line)},
     Bangle:{isCharging:() => false,
       on:(name, callback) => { handlers[name] = callback; listenerCounts[name] = (listenerCounts[name] || 0) + 1; },
@@ -101,7 +107,7 @@ function watch(config = {}, security = {...AUTH}, options = {}) {
   })();`, sandbox);
   vm.runInNewContext(source, sandbox);
   const result = {sandbox, handlers, writes, timers, power, data, erased, reads, control,
-    security, listenerCounts, clockChanges, api:sandbox.global.HMON,
+    security, listenerCounts, clockChanges, radioHandlers, securityChanges, api:sandbox.global.HMON,
     get sent() { return sent; },
     frames:() => sent.map(line => JSON.parse(line.slice(6))),
     last:() => JSON.parse(sent.at(-1).slice(6)),
@@ -460,4 +466,102 @@ test("recognized StorageFile chunks are deduplicated; ordinary lookalikes stay u
   assert.ok(!w.last().files.some(file => file.name === extra));
   ack(w, oldName, "saved");
   assert.equal(w.data.get(extra), "leave");
+});
+
+const PROOF_ID = "0123456789abcdef0123456789abcdef";
+const STORED_CFG = {...CFG, securityProofMode:"stored-ltk-v1", lockPairing:true,
+  securityOptions:{passkey:"123456", display:1, mitm:1, pair:false, encryptUart:true}};
+
+test("stored-key mode requires authorization before any API storage access or live data", () => {
+  const w = watch(STORED_CFG, {...AUTH, bonded:false}, {initial:[[oldName, "123456789"]]});
+  assert.deepEqual(w.securityChanges, [STORED_CFG.securityOptions]);
+  const initialWrites = w.writes.length, initialReads = w.reads.length;
+  w.api.info("info"); w.api.list("list"); w.api.read("read", oldName, 0, 9);
+  w.api.seal("seal"); w.api.ack("ack", oldName, 9, 0xCBF43926); w.api.syncTime("time", 1767225600);
+  for (const id of ["short", "A".repeat(32), "g".repeat(32), "0".repeat(33), null])
+    w.api.authorizeStoredKey(id);
+  assert.equal(w.sent.length, 0);
+  assert.equal(w.writes.length, initialWrites);
+  assert.equal(w.reads.length, initialReads);
+  assert.equal(w.data.get(oldName), "123456789");
+  assert.deepEqual(w.clockChanges, []);
+  w.handlers.health({steps:4});
+  assert.equal(w.writes.length, initialWrites + 1, "Unsynced events remain buffered");
+  assert.equal(w.sent.length, 0);
+  w.api.authorizeStoredKey(PROOF_ID);
+  assert.equal(w.last().kind, "link_authorized");
+  assert.equal(w.last().request_id, PROOF_ID);
+  assert.equal(w.last().link_security.bonded, false, "Original diagnostic is never fabricated");
+  assert.equal(w.last().pairing_locked, true);
+  assert.equal(w.info().security_proof_mode, "stored-ltk-v1");
+  assert.equal(w.info().link_authorized, true);
+  w.api.read("read", oldName, 0, 9);
+  assert.equal(w.last().data_b64, Buffer.from("123456789").toString("base64"));
+  assert.equal(ack(w, oldName, "123456789").status, "erased");
+  w.api.syncTime("time", 1767225600);
+  assert.equal(w.clockChanges.length, 1);
+});
+
+test("stored-key authorization is cleared on connect, disconnect, security change and link loss", () => {
+  for (const name of ["connect", "disconnect", "security", "encryption-loss"] ) {
+    const w = watch(STORED_CFG, {...AUTH, bonded:false});
+    w.api.authorizeStoredKey(PROOF_ID); w.clear();
+    if (name === "encryption-loss") {
+      w.security.encrypted = false;
+      w.api.info("refused");
+      w.security.encrypted = true;
+    } else w.radioHandlers[name]();
+    const reads = w.reads.length;
+    w.api.info("info"); w.api.list("list"); w.api.read("read", oldName, 0, 9);
+    w.api.syncTime("time", 1767225600);
+    assert.equal(w.sent.length, 0, name);
+    assert.equal(w.reads.length, reads, name);
+    assert.deepEqual(w.clockChanges, [], name);
+    w.api.authorizeStoredKey(PROOF_ID);
+    assert.equal(w.last().kind, "link_authorized");
+  }
+});
+
+test("stored-key mode rejects foreign peers, missing flags and unsafe pairing options", () => {
+  for (const flags of [{connected:false}, {encrypted:false}, {mitm_protected:false},
+                       {connected_addr:"AA:BB:CC:DD:EE:02 public"}]) {
+    const w = watch(STORED_CFG, {...AUTH, bonded:false, ...flags});
+    w.api.authorizeStoredKey(PROOF_ID); w.api.info("info");
+    assert.equal(w.sent.length, 0);
+  }
+  for (const changes of [{lockPairing:false}, {trustedHost:null}, {securityOptions:null},
+                         {securityOptions:{...STORED_CFG.securityOptions, pair:true}},
+                         {securityOptions:{...STORED_CFG.securityOptions, mitm:0}},
+                         {securityOptions:{...STORED_CFG.securityOptions, encryptUart:false}},
+                         {securityOptions:{...STORED_CFG.securityOptions, passkey:"bad"}},
+                         {securityOptions:{...STORED_CFG.securityOptions, bond:false}},
+                         {securityOptions:{...STORED_CFG.securityOptions, unknown:true}}]) {
+    const w = watch({...STORED_CFG, ...changes}, {...AUTH, bonded:false});
+    w.api.authorizeStoredKey(PROOF_ID); w.api.info("info");
+    assert.equal(w.sent.length, 0);
+    assert.deepEqual(w.securityChanges, []);
+  }
+  const failed = watch(STORED_CFG, {...AUTH, bonded:false}, {control:{securityFails:true}});
+  failed.api.authorizeStoredKey(PROOF_ID);
+  assert.equal(failed.sent.length, 0);
+});
+
+test("stored-key pairing lock preserves reviewed options and strict mode stays unchanged", () => {
+  const options = {...STORED_CFG.securityOptions, privacy:{mode:"off"}, lesc:true};
+  const w = watch({...STORED_CFG, securityOptions:options}, {...AUTH, bonded:false});
+  assert.deepEqual(w.securityChanges, [options]);
+  assert.deepEqual(options, {...STORED_CFG.securityOptions, privacy:{mode:"off"}, lesc:true});
+  const strict = watch({...CFG, securityOptions:options});
+  assert.deepEqual(strict.securityChanges, []);
+  strict.api.authorizeStoredKey(PROOF_ID);
+  assert.equal(strict.info().security_proof_mode, "bonded");
+  strict.security.bonded = false; strict.clear();
+  strict.api.info("info");
+  assert.equal(strict.sent.length, 0);
+  for (const mode of ["unknown", null, true]) {
+    const invalid = watch({...CFG, securityProofMode:mode});
+    invalid.api.info("info");
+    assert.equal(invalid.sent.length, 0);
+    assert.deepEqual(invalid.securityChanges, []);
+  }
 });

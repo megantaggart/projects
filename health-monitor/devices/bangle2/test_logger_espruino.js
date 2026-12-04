@@ -50,7 +50,10 @@
     }
   };
   var require = function (name) { check(name === "Storage", "Unexpected module"); return storage; };
-  var NRF = {getSecurityStatus:function () { return security; }};
+  var radioHandlers = {}, appliedOptions;
+  var NRF = {getSecurityStatus:function () { return security; },
+    on:function (name, callback) { radioHandlers[name] = callback; },
+    setSecurity:function (options) { appliedOptions = options; }};
   var Bluetooth = {println:function (line) { frames.push(line); }};
   var Bangle = {
     isCharging:function () { return false; },
@@ -64,7 +67,10 @@
   var setInterval = function (callback, delay) { timers.push({callback:callback, delay:delay, interval:true}); };
   var setTimeout = function (callback, delay) { timers.push({callback:callback, delay:delay, interval:false}); };
 
-  /*__LOGGER_SOURCE__*/
+  function loadLogger() {
+    /*__LOGGER_SOURCE__*/
+  }
+  loadLogger();
 
   var api = global.HMON;
   check(!!api, "Logger did not initialise");
@@ -90,6 +96,33 @@
   api.syncTime("time", 1767225600);
   check(clockChanges.length === 1 && last().kind === "time_sync", "Trusted clock sync failed");
   check(timers.filter(function (timer) { return timer.interval; }).length === 1, "Duplicated sampling timer");
+  global.HMON = undefined;
+  frames = []; handlers = {}; timers = []; clockChanges = [];
+  security.bonded = false;
+  config.securityProofMode = "stored-ltk-v1";
+  config.lockPairing = true;
+  config.securityOptions = {passkey:"123456", display:1, mitm:1, pair:false, encryptUart:true};
+  data[old] = "123456789";
+  loadLogger();
+  api = global.HMON;
+  check(appliedOptions.pair === false && appliedOptions.encryptUart === true &&
+    appliedOptions.passkey === config.securityOptions.passkey, "Complete reviewed lock options not retained");
+  api.info("blocked"); api.read("blocked", old, 0, 9); api.ack("blocked", old, 9, 0xCBF43926);
+  check(frames.length === 0 && data[old] === "123456789", "Stored-key mode accepted data before authorization");
+  api.authorizeStoredKey("invalid");
+  check(frames.length === 0, "Malformed authorization id accepted");
+  api.authorizeStoredKey("0123456789abcdef0123456789abcdef");
+  check(last().kind === "link_authorized" && last().link_security.bonded === false,
+    "Stored-key authorization changed the actual diagnostic");
+  api.info("info");
+  check(last().link_authorized === true && last().security_proof_mode === "stored-ltk-v1",
+    "Stored-key policy metadata differs");
+  api.ack("ack", old, 9, 0xCBF43926); drain();
+  check(last().status === "erased" && data[old] === undefined, "Authorized exact ACK failed");
+  count = frames.length;
+  radioHandlers.disconnect();
+  api.info("blocked"); api.syncTime("blocked", 1767225601);
+  check(frames.length === count && clockChanges.length === 0, "Authorization survived disconnect");
   global.HMON = undefined;
   result = true;
 })();

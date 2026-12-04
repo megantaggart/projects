@@ -1,5 +1,6 @@
 /* Health Monitor v2. Default live-only; NAS-reviewed variants may enable backlog.
- * Mutable sync requires an encrypted MITM-protected bond to config.trustedHost.
+ * Mutable sync pins config.trustedHost. The explicit stored-key extension also
+ * requires per-connection host authorization after its independent HCI proof.
  * StorageFile writes through; sealing drops the append handle (no close API).
  */
 (function () {
@@ -16,6 +17,10 @@
   var missedLive = 0, unstored = 0, storageStopped = false, sessionIncomplete = false, busy = false, crcTable;
   var pinSet = config.trustedHost !== undefined && config.trustedHost !== null;
   var trustedHost;
+  var proofMode = config.securityProofMode === undefined ? "bonded" : config.securityProofMode;
+  var storedKeyMode = proofMode === "stored-ltk-v1";
+  var policyValid = proofMode === "bonded" || storedKeyMode;
+  var linkAuthorized = false, pairingLocked = false;
 
   function address(value) {
     if (typeof value !== "string") return null;
@@ -32,14 +37,21 @@
     var status = NRF.getSecurityStatus();
     return !!(status.connected && status.encrypted && status.mitm_protected);
   }
-  function trusted() {
+  function hostMatches() {
     var status = NRF.getSecurityStatus(), peer = status.connected_addr;
-    if (!trustedHost || !secure() || !status.bonded) return false;
+    if (!trustedHost || !secure()) return false;
     if (typeof peer === "string" && / private-resolvable$/.test(peer)) {
       if (typeof NRF.resolveAddress !== "function") return false;
       try { peer = NRF.resolveAddress(peer); } catch (error) { return false; }
     }
     return address(peer) === trustedHost;
+  }
+  function trusted() {
+    if (!policyValid || !hostMatches()) {
+      if (storedKeyMode) linkAuthorized = false;
+      return false;
+    }
+    return storedKeyMode ? pairingLocked && linkAuthorized : NRF.getSecurityStatus().bonded === true;
   }
   function asciiJSON(value) {
     var text = JSON.stringify(value), result = "";
@@ -54,7 +66,7 @@
     return result;
   }
   function send(frame) {
-    if (!secure() || (pinSet && !trusted())) return false;
+    if (!policyValid || (storedKeyMode && !trusted()) || !secure() || (pinSet && !trusted())) return false;
     Bluetooth.println("HMON1 " + asciiJSON(frame));
     return true;
   }
@@ -155,13 +167,24 @@
     return crc;
   }
   global.HMON = {
+    authorizeStoredKey:function (id) {
+      if (!storedKeyMode || !pairingLocked || !hostMatches() || typeof id !== "string" ||
+          id.length !== 32 || /[^0-9a-f]/.test(id)) return;
+      linkAuthorized = true;
+      var status = NRF.getSecurityStatus();
+      if (!send({kind:"link_authorized", request_id:id, security_proof_mode:proofMode,
+        pairing_locked:pairingLocked,
+        link_security:{connected:!!status.connected, encrypted:!!status.encrypted,
+          mitm_protected:!!status.mitm_protected, bonded:!!status.bonded}})) linkAuthorized = false;
+    },
     info:function (id) {
-      if (!requestId(id) || !secure()) return;
+      if (!requestId(id) || !policyValid || (storedKeyMode ? !trusted() : !secure())) return;
       try {
         recount();
         var status = NRF.getSecurityStatus();
         send({kind:"info", request_id:id, schema:schema, logger_version:version,
           firmware:process.env.VERSION, hardware:process.env.BOARD,
+          security_proof_mode:proofMode, link_authorized:trusted(), pairing_locked:pairingLocked,
           link_security:{connected:!!status.connected, encrypted:!!status.encrypted,
             mitm_protected:!!status.mitm_protected, bonded:!!status.bonded},
           session_id:session, next_seq:seq, watch_epoch_ms:Math.round(getTime() * 1000),
@@ -174,11 +197,11 @@
       } catch (failure) { storageStopped = true; error(id, "storage_failure"); }
     },
     list:function (id) {
-      if (!requestId(id) || !secure()) return;
+      if (!requestId(id) || !policyValid || (storedKeyMode ? !trusted() : !secure())) return;
       try { manifest(id); } catch (failure) { error(id, "storage_failure"); }
     },
     read:function (id, n, offset, count) {
-      if (!requestId(id) || !secure()) return;
+      if (!requestId(id) || !policyValid || (storedKeyMode ? !trusted() : !secure())) return;
       if (!validName(n) || !integer(offset, 0, maxFile) || !integer(count, 1, 256)) {
         error(id, "invalid_read"); return;
       }
@@ -269,6 +292,26 @@
   };
   // Espruino defines functions as it parses them, rather than hoisting them.
   trustedHost = address(config.trustedHost);
+  if (storedKeyMode && trustedHost && config.lockPairing === true) {
+    var options = config.securityOptions;
+    var allowedOptions = ["passkey", "display", "mitm", "privacy", "pair", "encryptUart", "bond", "lesc"];
+    if (options && typeof options === "object" && !Array.isArray(options) &&
+        typeof options.passkey === "string" && options.passkey.length === 6 &&
+        !/[^0-9]/.test(options.passkey) && (options.display === true || options.display === 1) &&
+        (options.mitm === true || options.mitm === 1) && options.pair === false && options.encryptUart === true &&
+        (options.bond === undefined || options.bond === true || options.bond === 1) &&
+        (options.lesc === undefined || options.lesc === true || options.lesc === false || options.lesc === 0 || options.lesc === 1) &&
+        Object.keys(options).every(function (key) { return allowedOptions.indexOf(key) >= 0; }) &&
+        typeof NRF.setSecurity === "function" && typeof NRF.on === "function") {
+      try {
+        NRF.on("connect", function () { linkAuthorized = false; });
+        NRF.on("disconnect", function () { linkAuthorized = false; });
+        NRF.on("security", function () { linkAuthorized = false; });
+        NRF.setSecurity(JSON.parse(JSON.stringify(options)));
+        pairingLocked = true;
+      } catch (failure) { pairingLocked = false; }
+    }
+  }
   try { recount(); } catch (failure) { storageStopped = true; }
   begin(nextSession(), "loaded");
   Bangle.on("health", function (event) { record("health", JSON.parse(JSON.stringify(event))); });
