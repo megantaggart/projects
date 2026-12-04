@@ -33,6 +33,7 @@ build checks and live inventories are separate from the staged image's hashes.
 - [x] Configure and verify daily supported-release OS updates on all five available hosts, with staggered persistent timers and automatic reboots disabled. See [daily maintenance](UPDATES.md).
 - [ ] Check the Dells' BIOS model, CPU, RAM, detected disks and diagnostics.
 - [x] Inventory the first Dell and prepare k3s-worker-01; verify headless reboot, DNS, SSH, time sync and memory cgroups. Full disk diagnostics remain separate.
+- [x] Inspect and add the Beelink M2 as k3s-worker-02: local root disk passed SMART, headless reboot and GPS time passed, daily supported-release updates are configured, and no USB disks were altered.
 - [ ] Review SSD/NVMe storage for the Pi voters and measure disk health/latency.
 - [x] Inspect the actual LAN/DHCP boundaries and allocate a separate service-address block outside DHCP. Install resilient L2 application addresses on wired application hosts; see [LAN ingress](LAN-INGRESS.md).
 - [ ] Reserve stable node addresses and provide a resilient external API endpoint.
@@ -53,6 +54,8 @@ them. Do not replace functioning settings with older instructions blindly.
 - [x] Initialise embedded etcd on k3s-cp-01 and join both Pis as full K3s servers.
 - [x] Apply matching cluster settings and block ordinary application pods on both Pis.
 - [x] Join the first Dell and GPU workstation as workers. The GPU node advertises one NVIDIA GPU and a device-access pod passed; existing Docker AI services remain outside K3s.
+- [x] Join and accept the M2 as a light worker on the same K3s version. Verify six Ready nodes and three voters, boot/VPN recovery, pod DNS, cross-node service HTTP and egress-policy denial/recovery before removing its commissioning hold. Preserve no-AVX2 placement information; add no NAS, GPU or ingress eligibility.
+- [x] Add the M2 to both availability observers and both Prometheus scrape configurations, preserving the voter set and existing observer settings. Verify healthy scrapes from each Prometheus instance; add no writable NAS mount to the Kodi observer.
 - [x] Verify all three voters, API access, cluster DNS and node-to-node service networking.
 - [x] Deploy a synthetic three-replica HTTP service, initially one replica per application host.
 - [x] Back up cluster snapshots plus the server token to NAS; an actual isolated snapshot/bootstrap restore passed. This is not a full application recovery exercise.
@@ -115,12 +118,14 @@ not open the Pis to ordinary cluster application placement.
 
 ## Current next action
 
-The five-node cluster is running with three full voters and two workers. Quorum,
+The six-node cluster is running with three full voters and three workers. Quorum,
 worker replacement, GPU access, NAS backup and isolated restore checks have passed.
 The Kodi maintenance reboot guard is installed and deferred correctly during
 playback. GPS-preferred time with internet fallback is configured on all nodes.
 
-Required Double VPN is accepted on all five hosts. The read-only health dashboard
+Required Double VPN is accepted on all six hosts. The M2 is accepted for light
+workloads after its hardware, reboot and pod-network checks; its private
+commissioning records remain on NAS. The read-only health dashboard
 now runs with two replicas and its original URL uses a protected direct relay;
 the old container is stopped for rollback. Replicated monitoring and the alarm
 wall are live. A genuine morning weigh-in was verified in the NAS database on

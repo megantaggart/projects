@@ -13,7 +13,7 @@ import sys
 
 
 def policy(system, codename):
-    if system == "ubuntu" and codename == "noble":
+    if system == "ubuntu" and codename in {"noble", "resolute"}:
         origins = [f'origin=Ubuntu,archive={codename}-updates']
     elif system == "debian" and codename == "trixie":
         origins = [f'origin=Debian,codename={name}' for name in
