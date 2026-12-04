@@ -264,6 +264,10 @@ kernel socket family/type/protocol checks verify the socket kind. Linux
 `getsockname` can return `EBADFD` for this device-independent channel, so it is not
 a channel test. No RAW, USER, CONTROL or transmit route is opened. Every retained
 selected-adapter record reaches flushed NAS storage before proof decoding.
+Between automatic attempts, the monitor discards bounded batches of unarmed
+records at one-second intervals so old idle traffic cannot exhaust the next
+fresh-connection cutoff. It consumes no armed proof traffic through this route;
+active overflow, dropped records and truncated coverage still revoke proof.
 
 First run a read-only preflight. It must establish a fresh exact-key connection,
 verify current settings and installed source, and measure several guarded UART
@@ -320,6 +324,14 @@ anchors for older sessions. Keep the existing `sync-status.json` interface and
 update any private observer's exact unit reference. Preserved monthly stock
 files still require separate decoding and reconciliation before they can be
 described as imported database history.
+
+A host-only collector fix uses a new immutable code directory and a separate
+owned-unit upgrade plan. Preserve the exact prior unit, code reference,
+profile/security and approved watch source. Acquire the idle operation lock
+before stopping the one named reader, verify the expected prior unit bytes,
+publish the reviewed unit and release the lock before starting it. Keep watch
+source, keys and profile unchanged. Verify an automatic NAS sync and a second
+fresh connection across the normal idle interval after that host publication.
 
 ## 5. User-controlled activation and collector verification
 
