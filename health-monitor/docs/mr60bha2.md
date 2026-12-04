@@ -1,7 +1,8 @@
 # MR60BHA2 arrival preparation
 
 For a complete XIAO ESP32C6 kit, start with the factory Wi-Fi path below. Its
-USB controller console is not a raw-radar capture transport.
+external carrier USB-C input is power-only. The separate USB-C socket on the
+XIAO is its upload/console port, not a raw-radar capture transport.
 
 From the Windows workstation, `python tools/check_radar_remote.py` runs the
 NAS-profile preflight on the agent without opening UART. After the physical
@@ -9,15 +10,33 @@ checks below, `python tools/check_radar_remote.py --capture --seconds 30` runs
 the bounded capture there. The existing agent-local CLI is still available in
 the staged preparation bundle. Both read private serial identifiers from NAS.
 
-Reviewed 2026-12-04 against the official sources below. This is preparation code;
-no radar has been identified, connected, flashed or validated by this work.
+Reviewed 2026-12-04 against the official sources below. This document describes
+the procedure; actual device inventory and acceptance evidence belong on NAS.
+Software verification does not establish measurement accuracy or hardware validation.
 
 ## Complete kit: preserve the factory controller
 
 The complete kit already contains a Wi-Fi-capable XIAO ESP32C6. It does not need
-a dedicated Raspberry Pi or a second ESP32. Use the identified USB-C input with
-a regulated 5 V supply rated at least 1 A. The four-wire Grove expansion port is
+a dedicated Raspberry Pi or a second ESP32. Use the carrier's USB-C power input
+with a regulated 5 V supply rated at least 1 A. The four-wire Grove expansion port is
 GPIO expansion, not a second USB connector; leave it unused during arrival.
+
+### The kit has separate power and upload USB-C sockets
+
+The official [hardware photograph](https://files.seeedstudio.com/wiki/mmwave-for-xiao/mr60/hardware-overview.jpg)
+labels the carrier's edge socket **Power Input** and the socket on the small
+XIAO board on the reverse side **Upload Port**. The
+[carrier schematic](https://files.seeedstudio.com/wiki/mmwave-for-xiao/mr60/sch/mmWave_Sensor_SCH_V1.0.pdf)
+confirms J2 is power-only: its four USB data pins, DP1/DN1 (A6/A7) and DP2/DN2
+(B6/B7), have explicit no-connect markers. USB device enumeration through J2
+is therefore not expected, even with a working data cable.
+
+For an authorised controller identification/backup step, disconnect power before
+opening the case, leave the XIAO seated, and connect the computer's data cable
+to the USB-C socket on the XIAO itself. Leave the external power-input socket
+unplugged. First inspect USB enumeration without opening serial or pressing
+BOOT/RESET. Changing the connector does not flash the device or turn the ESPHome
+console into a raw radar UART.
 
 Seeed documents this provisioning path for its factory ESPHome firmware:
 
