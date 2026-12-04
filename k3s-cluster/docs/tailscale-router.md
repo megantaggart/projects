@@ -103,6 +103,51 @@ new Tailscale service/rules. Retain existing WAN/LAN, DHCP, DNS and Nord setting
 Keep the pre-change configuration for controlled recovery. A single router is
 still a failure dependency; adding a second subnet router is a later decision.
 
+## Encryption and hybrid key exchange
+
+The Tailscale tunnel encrypts traffic between the phone and subnet router,
+including when an encrypted tunnel uses a DERP relay.
+[Connection types](https://tailscale.com/docs/reference/connection-types)
+
+Hybrid post-quantum key exchange requires both endpoints to run Tailscale v1.106 or
+later. It combines the standard WireGuard handshake with ML-KEM-768; if either endpoint runs an
+earlier version, the connection uses the standard WireGuard handshake instead.
+The first stable release with this capability is v1.106.3. An upstream release
+announcement does not establish that an installed router package or phone client
+has this capability.
+[Hybrid key exchange announcement](https://tailscale.com/blog/pqc-key-exchange),
+[client release notes](https://tailscale.com/changelog)
+
+Keep the router installation owned by OPNsense's package manager and plugin.
+Check its configured official package catalogue for an available compatible
+version; package publication can lag the upstream client release. Use the normal
+reviewed maintenance workflow when that package becomes available. Do not replace
+the managed binaries, build ports, add a different package repository or change
+the firewall release merely to obtain this feature. Tailscale's released FreeBSD
+updater uses the existing `pkg` installation and repository, and does not provide
+an alternative precompiled FreeBSD binary update path.
+[OPNsense installation guide](https://tailscale.com/docs/install/opnsense),
+[official package index](https://pkg.opnsense.org/),
+[FreeBSD updater implementation](https://github.com/tailscale/tailscale/blob/v1.106.4/clientupdate/clientupdate.go)
+
+Prefer v1.106.4 or later on the endpoint used to inspect the connection. After
+updating both peers to a hybrid-capable stable version, reconnect the phone and
+generate traffic to an intended private service. Inspect that actual peer's
+entry: `tailscale status --verbose` reports `hybrid-pq`, or
+`tailscale status --json` reports `"Protocol": "wg-v1-ts-pqh-v1"` when hybrid
+negotiation is in use. A version number alone is not negotiation evidence. Keep
+the full peer status and acceptance record on NAS, and recheck private-service
+access after the update.
+[Negotiation indicators](https://tailscale.com/changelog#2026-12-03)
+
+The tunnel ends at the subnet router. A service reached through a LAN HTTP URL
+uses ordinary HTTP on the remaining LAN hop. HTTPS provides separate application
+encryption through to its TLS endpoint; a hybrid Tailscale handshake does not
+establish that the application connection, LAN hop or another VPN uses the same
+key exchange. Verify those boundaries separately when making an end-to-end
+encryption claim.
+[Subnet-router transport behavior](https://tailscale.com/docs/reference/kernel-vs-userspace-routers)
+
 `tools/tailscale_router_plan.py` renders a side-effect-free proposal and complete
 restricted policy from inspected private inputs. It has no installer or CLI and
 does not print, persist, authenticate or apply the returned plan. Call it only
