@@ -14,6 +14,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 from healthdb import bangle_capture as capture
+from healthdb import bangle_agent as agent
 from healthdb import gateway_paths
 from healthdb.bangle_transport import FrameDecoder, UART_NOTIFY, UART_WRITE
 from healthdb.storage import StorageError
@@ -73,6 +74,12 @@ class FakeClient:
             return
         command = self.outgoing.decode()
         self.outgoing.clear()
+        if 'kind:"security"' in command:
+            self.commands.append('security')
+            request_id = re.search(r'request_id:"([a-zA-Z0-9_-]+)"',command)[1]
+            self.emit(frame({'kind':'security','request_id':'wrong' if self.wrong_id else request_id,
+                             'board':'BANGLEJS2','firmware':'2v29',**self.link_security}))
+            return
         match = re.search(r"HMON\.(\w+)\((.*)\);", command)
         action, args = match[1], json.loads("[" + match[2] + "]")
         self.commands.append(action)
@@ -210,6 +217,10 @@ class BangleStorageBoundaryTests(unittest.TestCase):
 
 
 class BangleCaptureTests(unittest.TestCase):
+    def setUp(self):
+        guard=patch.object(agent,'require_nas_path',side_effect=Path)
+        guard.start();self.addCleanup(guard.stop)
+
     def test_nas_unavailable_prevents_radio_and_capture(self):
         with patch.object(capture, "data_root", side_effect=StorageError("synthetic NAS offline")):
             for operation in (capture.preflight(), capture.discover(1), capture.capture(1, 1)):
@@ -229,13 +240,15 @@ class BangleCaptureTests(unittest.TestCase):
             client = FakeClient()
             with patch.object(capture, "require_nas_path", side_effect=Path), \
                  patch.object(capture, "FrameDecoder", CheckingDecoder), patch.object(capture.os, "fsync") as sync:
-                result = asyncio.run(capture.capture_connection(client, directory, profile(), .15))
+                # Exercise durable fragment handling with a realistic bounded
+                # window, including the additional security handshake writes.
+                result = asyncio.run(capture.capture_connection(client, directory, profile(), 1))
             self.assertEqual(result["status"], "capture_saved")
             self.assertGreater(sync.call_count, len(result["notifications"]) * 2)
             self.assertEqual(result["parsed_observations"], 2)
             self.assertFalse(result["import_eligible"])
             self.assertFalse(result["database_written"])
-            self.assertEqual(client.commands, ["info"])
+            self.assertEqual(client.commands, ["security", "info"])
             self.assertIn(client.source, (directory / "uart-source.log").read_bytes())
             parsed = json.loads((directory / "parsed-review.json").read_text())
             self.assertIsNone(parsed["observations"][0]["measured_at"])
@@ -300,7 +313,8 @@ class BangleCaptureTests(unittest.TestCase):
                     self.assertEqual(result["status"], "capture_failed")
                     self.assertFalse(result["import_eligible"])
                     self.assertNotIn("info", result)
-                    self.assertEqual(client.commands, ["info"])
+                    self.assertEqual(client.commands[0], "security")
+                    self.assertNotIn("info",client.commands)
 
     def test_backlog_export_is_explicit_read_only_and_byte_exact(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -313,7 +327,7 @@ class BangleCaptureTests(unittest.TestCase):
             self.assertEqual(result["status"], "capture_saved", result.get("error"))
             self.assertTrue(result["exports"][0]["complete"])
             self.assertEqual((directory / (NAME + ".uart")).read_bytes(), client.source)
-            self.assertEqual(set(client.commands), {"info", "list", "read"})
+            self.assertEqual(set(client.commands), {"security", "info", "list", "read"})
             self.assertFalse(result["database_written"])
 
     def test_normal_capture_scopes_bond_to_resolved_controller_and_never_pairs(self):

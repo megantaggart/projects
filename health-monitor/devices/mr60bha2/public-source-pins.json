@@ -1,0 +1,35 @@
+{
+  "schema": "mr60bha2-public-compatibility-pins-v1",
+  "template": "esphome-2024.12.2-no-ota.yaml",
+  "status": "source_review_only_not_built_or_device_validated",
+  "esphome": {
+    "package_version": "2024.12.2",
+    "git_commit": "4b51ba3fa4061df52e6c8abeac3d074003073502",
+    "source": "https://github.com/esphome/esphome/tree/4b51ba3fa4061df52e6c8abeac3d074003073502"
+  },
+  "esp_idf": {
+    "version": "5.1.5",
+    "framework_package": "pioarduino/framework-espidf",
+    "release_url": "https://github.com/pioarduino/esp-idf/releases/download/v5.1.5/esp-idf-v5.1.5.zip"
+  },
+  "platform": {
+    "repository": "https://github.com/pioarduino/platform-espressif32",
+    "tag": "51.03.07",
+    "git_commit": "ec17486ffa451374e108b72be07e9c8fa83338e8"
+  },
+  "api_noise_library": {
+    "package": "esphome/noise-c",
+    "version": "0.1.6"
+  },
+  "radar_component": {
+    "repository": "https://github.com/limengdu/MR60BHA2_ESPHome_external_components",
+    "git_commit": "1056d6324e6b5e260e49dd5007016037cb27594c",
+    "public_project_version": "2.0",
+    "baseline_yaml": "example/mr60bha2.yaml",
+    "baseline_yaml_git_blob": "10f4481a91f65074e1542189ca56c06461fd3dde",
+    "factory_binary_reproducibility": "not_proven"
+  },
+  "dependency_lock": "not_yet_resolved; retain package archives, hashes and resolved transitive versions on NAS before any build or deployment",
+  "secrets": "no values in this repository; two distinct per-device secrets must be supplied from NAS only",
+  "nvs_preservation": "conditional_on_verified_original_partition_layout_and_application_only_write_without_erase"
+}

@@ -21,7 +21,7 @@ import re
 import uuid
 import zlib
 
-from .bangle_agent import protect_runtime, reconnect_agent, watch_operation_lock
+from .bangle_agent import protect_runtime, reconnect_agent, wait_authenticated, watch_operation_lock
 from .bangle_capture import (bond_saved_on_nas, load_profile,
                              require_bluetooth_nas_storage, save_json)
 from .bluetooth_adapter import require_identity, resolve_identity
@@ -506,12 +506,12 @@ async def connected_operation(mode, root, profile, security, directory):
         try:
             async with reconnect_agent(root, profile, controller, directory / 'agent'):
                 await asyncio.wait_for(client.connect(), 60)
-            await identity(); await rpc.start()
-            actual = await rpc.ask("var s=NRF.getSecurityStatus();return {board:process.env.BOARD,firmware:process.env.VERSION,connected:!!s.connected,encrypted:!!s.encrypted,mitm_protected:!!s.mitm_protected,bonded:!!s.bonded};", secure=False)
-            if (not isinstance(actual, dict) or actual.get('board') != 'BANGLEJS2'
-                    or actual.get('firmware') != profile['confirmed_firmware']
-                    or any(actual.get(key) is not True for key in ('connected','encrypted','mitm_protected','bonded'))):
-                raise ValueError('Live model, firmware and authenticated link must be proved before file access')
+                await identity(); await rpc.start()
+                actual = await wait_authenticated(lambda: rpc.ask("var s=NRF.getSecurityStatus();return {board:process.env.BOARD,firmware:process.env.VERSION,connected:!!s.connected,encrypted:!!s.encrypted,mitm_protected:!!s.mitm_protected,bonded:!!s.bonded};", secure=False), profile, directory / 'handshake')
+                if (not isinstance(actual, dict) or actual.get('board') != 'BANGLEJS2'
+                        or actual.get('firmware') != profile['confirmed_firmware']
+                        or any(actual.get(key) is not True for key in ('connected','encrypted','mitm_protected','bonded'))):
+                    raise ValueError('Live model, firmware and authenticated link must be proved before file access')
             save_json(directory / 'active-link.json', actual)
             if mode == 'archive':
                 receipt = await archive_sources(rpc, directory, identity=identity)

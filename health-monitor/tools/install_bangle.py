@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from healthdb.bangle_capture import (bond_saved_on_nas, load_profile, preserve_bytes,
                                      require_bluetooth_nas_storage, save_json)
 from healthdb.bangle_transport import UART_NOTIFY, UART_WRITE, write_chunks
-from healthdb.bangle_agent import reconnect_agent, watch_operation_lock
+from healthdb.bangle_agent import reconnect_agent, wait_authenticated, watch_operation_lock
 from healthdb.bluetooth_adapter import require_identity, resolve_identity
 from healthdb.storage import data_root, require_nas_path
 
@@ -484,23 +484,23 @@ async def _install_watch(root, profile, controller, raw, directory, *, audit=Fal
         try:
             async with reconnect_agent(root, profile, controller, directory):
                 await asyncio.wait_for(client.connect(), 60)
+                phase("checking_controller")
+                await require_identity(controller["name"], controller["address"])
+                phase("subscribing_uart")
+                await rpc.start()
+                phase("checking_live_security")
+                expression = "var s=NRF.getSecurityStatus();return {board:process.env.BOARD,firmware:process.env.VERSION,connected:!!s.connected,encrypted:!!s.encrypted,mitm_protected:!!s.mitm_protected,bonded:!!s.bonded" + (",watch_epoch_ms:Math.round(getTime()*1000)" if audit else "") + "};"
+                status = await wait_authenticated(lambda: rpc.ask(expression, secure=False), profile, directory / "handshake")
+                if (not isinstance(status, dict) or status.get("board") != "BANGLEJS2"
+                        or status.get("firmware") != profile["confirmed_firmware"]
+                        or any(status.get(key) is not True for key in ("connected", "encrypted", "mitm_protected", "bonded"))):
+                    raise ValueError("Active authenticated link/model/firmware not proved; no file access attempted")
+                if audit and (type(status.get("watch_epoch_ms")) is not int or abs(status["watch_epoch_ms"]) > 2**53 - 1):
+                    raise ValueError("Watch clock metadata must be an exact finite integer")
         finally:
             logger.removeHandler(trace)
             logger.setLevel(previous_level)
             trace.close()
-        phase("checking_controller")
-        await require_identity(controller["name"], controller["address"])
-        phase("subscribing_uart")
-        await rpc.start()
-        phase("checking_live_security")
-        status = await rpc.ask("var s=NRF.getSecurityStatus();return {board:process.env.BOARD,firmware:process.env.VERSION,connected:!!s.connected,encrypted:!!s.encrypted,mitm_protected:!!s.mitm_protected,bonded:!!s.bonded"
-                               + (",watch_epoch_ms:Math.round(getTime()*1000)" if audit else "") + "};", secure=False)
-        if (not isinstance(status, dict) or status.get("board") != "BANGLEJS2"
-                or status.get("firmware") != profile["confirmed_firmware"]
-                or any(status.get(key) is not True for key in ("connected", "encrypted", "mitm_protected", "bonded"))):
-            raise ValueError("Active authenticated link/model/firmware not proved; no file access attempted")
-        if audit and (type(status.get("watch_epoch_ms")) is not int or abs(status["watch_epoch_ms"]) > 2**53 - 1):
-            raise ValueError("Watch clock metadata must be an exact finite integer")
         save_json(directory / "active-link.json", status)
         if audit:
             phase("reading_app_metadata")

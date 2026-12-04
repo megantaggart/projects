@@ -10,7 +10,7 @@ import argparse
 import asyncio
 import base64
 import binascii
-from contextlib import closing, contextmanager, suppress
+from contextlib import AsyncExitStack, closing, contextmanager, suppress
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
@@ -30,8 +30,8 @@ from . import store
 from .bangle import JSONNumber, SCHEMA, VERSION, decode_json, parse_bangle
 from .bangle_capture import (bond_saved_on_nas, load_profile, preserve_bytes,
                              require_bluetooth_nas_storage, save_json)
-from .bangle_transport import FrameDecoder, UART_NOTIFY, UART_WRITE, write_chunks
-from .bangle_agent import reconnect_agent, watch_operation_lock
+from .bangle_transport import FrameDecoder, UART_NOTIFY, UART_WRITE, security_command, write_chunks
+from .bangle_agent import reconnect_agent, wait_authenticated, watch_operation_lock
 from .bluetooth_adapter import require_identity, resolve_identity
 from .gateway_paths import gateway_name
 from .storage import data_root, default_database, require_nas_path
@@ -193,6 +193,10 @@ def clock_window(watch_ms, before, after, monotonic_before, monotonic_after, *, 
 def build_command(action, request_id, **options):
     if not isinstance(request_id, str) or not re.fullmatch(r"[a-f0-9]{32}", request_id):
         raise ValueError("Invalid sync request identity")
+    if action == "security":
+        if options:
+            raise ValueError("Security metadata accepts no options")
+        return security_command(request_id)
     args = [request_id]
     if action in ("read", "ack"):
         name = options.get("name")
@@ -294,7 +298,7 @@ class DurableUART:
             await self.identity_check()
             request_id = uuid.uuid4().hex
             expected = {"info": "info", "list": "manifest", "read": "chunk", "seal": "manifest",
-                        "ack": "ack", "syncTime": "time_sync"}[action]
+                        "ack": "ack", "syncTime": "time_sync", "security": "security"}[action]
             future = asyncio.get_running_loop().create_future()
             self.waiting = (request_id, expected, future)
             try:
@@ -545,7 +549,7 @@ def import_export(root, profile, source, raw, parsed):
 
 
 async def sync_cycle(rpc, root, profile, directory, *, clock_probe=host_time_status,
-                     importer=import_export, monotonic=time.monotonic):
+                     importer=import_export, monotonic=time.monotonic, handshake_complete=None):
     """One bounded fake-RPC-testable transaction; no raw source leaves NAS."""
     validate_profile(profile)
     directory = require_nas_path(directory)
@@ -555,8 +559,10 @@ async def sync_cycle(rpc, root, profile, directory, *, clock_probe=host_time_sta
     initial_host = await asyncio.to_thread(clock_probe)
     initial_started = monotonic()
     info = await rpc.request("info")
-    initial_finished = monotonic()
     validate_info(info, profile)
+    if handshake_complete is not None:
+        await handshake_complete()
+    initial_finished = monotonic()
     host = await asyncio.to_thread(clock_probe)
     _record_info(root, directory, "initial-info.json", info)
     epoch = host.get("epoch_seconds")
@@ -836,15 +842,19 @@ async def sync_once(*, scan_seconds=15):
         directory = require_nas_path(root / "devices" / "bangle2" / "sync-runs" / uuid.uuid4().hex)
         rpc = DurableUART(client, directory / "transport", identity)
         try:
-            async with reconnect_agent(root, profile, controller, directory / "agent"):
+            async with AsyncExitStack() as handshake:
+                await handshake.enter_async_context(reconnect_agent(root, profile, controller, directory / "agent"))
                 await asyncio.wait_for(client.connect(), 60)
-            await identity()
-            notify, write = client.services.get_characteristic(UART_NOTIFY), client.services.get_characteristic(UART_WRITE)
-            if not notify or not write or "notify" not in notify.properties or "write" not in write.properties:
-                raise ValueError("The expected authenticated UART service is unavailable")
-            await rpc.start()
-            # Transport creates its own parent; keep cycle evidence separate.
-            result = await asyncio.wait_for(sync_cycle(rpc, root, profile, directory / "cycle"), 1800)
+                await identity()
+                notify, write = client.services.get_characteristic(UART_NOTIFY), client.services.get_characteristic(UART_WRITE)
+                if not notify or not write or "notify" not in notify.properties or "write" not in write.properties:
+                    raise ValueError("The expected authenticated UART service is unavailable")
+                await rpc.start()
+                await wait_authenticated(lambda: rpc.request("security"), profile, directory / "handshake")
+                # Keep the default dispatcher through the first real info
+                # proof, then release it before clock/file/database work.
+                result = await asyncio.wait_for(sync_cycle(rpc, root, profile, directory / "cycle",
+                                                          handshake_complete=handshake.aclose), 1800)
             await rpc.close()
             rpc = None
             return result

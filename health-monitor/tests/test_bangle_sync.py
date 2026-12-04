@@ -426,6 +426,21 @@ class SyncCycleTests(unittest.IsolatedAsyncioTestCase):
                 await self.cycle(rpc)
             self.assertEqual([name for name, _ in rpc.calls], ['info'])
 
+    async def test_initial_authenticated_callback_runs_only_after_full_info_proof_before_clock(self):
+        rpc=FakeRPC();released=False
+        async def release():
+            nonlocal released
+            self.assertEqual([name for name,_ in rpc.calls],['info'])
+            released=True
+        rpc.before_clock=lambda:self.assertTrue(released)
+        await self.cycle(rpc,handshake_complete=release)
+        for field in ('connected','encrypted','mitm_protected','bonded'):
+            rejected=FakeRPC();rejected.info_changes['link_security']=dict(rejected.info()['link_security'],**{field:False})
+            callback=AsyncMock()
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                await self.cycle(rejected,handshake_complete=callback)
+            callback.assert_not_awaited()
+
     async def test_scope_anchor_validates_future_session_only_and_keeps_old_unknown_time(self):
         rpc = FakeRPC()
         await self.cycle(rpc)
@@ -567,6 +582,11 @@ class SyncPolicyTests(unittest.TestCase):
                 sync.validate_profile(dict(profile(), **{field: False}))
 
     def test_commands_are_bounded_and_ack_matches_only_owned_file_identity(self):
+        probe=sync.build_command('security','a'*32)
+        self.assertIn(b'NRF.getSecurityStatus()',probe)
+        for forbidden in (b'Storage',b'HMON.',b'setTime',b'setSecurity',b'setServices',b'erase'):
+            self.assertNotIn(forbidden,probe)
+        with self.assertRaises(ValueError):sync.build_command('security','a'*32,unexpected='argument')
         for action in ('info', 'list', 'seal'):
             self.assertIn(('HMON.' + action).encode(), sync.build_command(action, 'a' * 32))
         self.assertIn(b'HMON.ack(', sync.build_command('ack', 'a' * 32,

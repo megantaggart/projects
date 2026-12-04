@@ -151,7 +151,10 @@ already reports a saved bond. Do not turn the watch passkey off as cleanup.
 
 For normal connections, `healthdb.bangle_agent` preserves and verifies the exact
 selected bond/cache bytes on NAS before negotiation. It registers an exact-watch
-`KeyboardOnly` agent as BlueZ's temporary default only while `connect()` runs.
+`KeyboardOnly` agent as BlueZ's temporary default through `connect()`, notification
+setup and the first live UART security proof. A fixed metadata-only probe may
+wait up to 15 seconds for bonded proof to settle; no history or clock operation
+starts before all four live flags are true. The agent is then released.
 BlueZ uses the default agent for Connect-triggered authentication; the separate
 explicit Pair operation above retains its application-specific agent. Foreign
 device paths, Just Works, legacy PINs and unsolicited service authorisations are

@@ -1,0 +1,94 @@
+# Unbuilt compatibility candidate; NOT a deployment/flash command.
+# Use exactly ESPHome 2024.12.2. See public-source-pins.json and docs/mr60bha2.md.
+# Resolve !secret values, build output and dependency caches ONLY on verified NAS.
+# Never add home Wi-Fi credentials here: retain the existing NVS station settings.
+# Maintenance is USB-only. Deliberately no OTA, captive portal or web server.
+
+substitutions:
+  name: "seeedstudio-mr60bha2-kit"
+  friendly_name: "Seeed Studio MR60BHA2 Kit"
+
+esphome:
+  name: "${name}"
+  friendly_name: "${friendly_name}"
+  name_add_mac_suffix: true
+  project:
+    name: "seeedstudio.mr60bha2_kit"
+    version: "2.0-healthmon-security-1"
+  min_version: "2024.12.2"
+  platformio_options:
+    board_upload.maximum_size: 4194304
+
+esp32:
+  board: esp32-c6-devkitc-1
+  variant: esp32c6
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+    version: "5.1.5"
+    platform_version: "https://github.com/pioarduino/platform-espressif32.git#ec17486ffa451374e108b72be07e9c8fa83338e8"
+
+external_components:
+  - source:
+      type: git
+      url: "https://github.com/limengdu/MR60BHA2_ESPHome_external_components"
+      ref: "1056d6324e6b5e260e49dd5007016037cb27594c"
+    components: [seeed_mr60bha2]
+    refresh: 0s
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  baud_rate: 0
+  level: NONE
+
+api:
+  encryption:
+    key: !secret mr60bha2_api_noise_psk
+
+wifi:
+  # No station ssid/password/networks: keep the pinned saved-credential key.
+  # This AP permits encrypted API access if the home network is unavailable.
+  # It has no HTTP provisioning or firmware-upload endpoint.
+  ap:
+    ssid: "seeedstudio-mr60bha2"
+    password: !secret mr60bha2_fallback_ap_psk
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: led_ring
+    name: "Seeed MR60BHA2 RGB Light"
+    pin: GPIO1
+    num_leds: 1
+    rmt_channel: 0
+    rgb_order: GRB
+    chipset: ws2812
+
+i2c:
+  sda: GPIO22
+  scl: GPIO23
+  scan: true
+  id: bus_a
+
+uart:
+  id: uart_bus
+  baud_rate: 115200
+  rx_pin: 17
+  tx_pin: 16
+  parity: NONE
+  stop_bits: 1
+
+seeed_mr60bha2:
+  id: my_seeed_mr60bha2
+
+sensor:
+  - platform: bh1750
+    name: "Seeed MR60BHA2 Illuminance"
+    address: 0x23
+    update_interval: 1s
+  - platform: seeed_mr60bha2
+    breath_rate:
+      name: "Real-time respiratory rate"
+    heart_rate:
+      name: "Real-time heart rate"
+    distance:
+      name: "Distance to detection object"

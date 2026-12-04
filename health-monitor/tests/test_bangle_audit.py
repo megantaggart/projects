@@ -77,7 +77,8 @@ class MetadataAuditTests(unittest.IsolatedAsyncioTestCase):
         self.root = Path(temporary.name)
         self.count = 0
         self.controller = {'name': 'hci1', 'address': '00:00:00:00:00:02'}
-        for module in (installer, sys.modules['healthdb.bangle_capture']):
+        for module in (installer, sys.modules['healthdb.bangle_capture'],
+                       sys.modules['healthdb.bangle_agent']):
             guard = mock.patch.object(module, 'require_nas_path', side_effect=Path)
             guard.start()
             self.addCleanup(guard.stop)
@@ -309,7 +310,8 @@ class AuditLinkGateTests(unittest.IsolatedAsyncioTestCase):
         self.root = Path(temporary.name)
         self.directory = self.root / 'run'
         self.directory.mkdir()
-        for module in (installer, sys.modules['healthdb.bangle_capture']):
+        for module in (installer, sys.modules['healthdb.bangle_capture'],
+                       sys.modules['healthdb.bangle_agent']):
             guard = mock.patch.object(module, 'require_nas_path', side_effect=Path)
             guard.start()
             self.addCleanup(guard.stop)
@@ -327,6 +329,7 @@ class AuditLinkGateTests(unittest.IsolatedAsyncioTestCase):
                 mock.patch.object(installer, 'bond_saved_on_nas', return_value=True), \
                 mock.patch.object(installer, 'find_watch', new=mock.AsyncMock()), \
                 mock.patch.object(installer, 'reconnect_agent', side_effect=agent_context), \
+                mock.patch('healthdb.bangle_agent.asyncio.sleep', new=mock.AsyncMock()), \
                 mock.patch.object(installer, 'watch_operation_lock', side_effect=contextlib.nullcontext), \
                 mock.patch.object(installer, 'require_identity', new=mock.AsyncMock()), \
                 mock.patch.object(installer, 'UART', return_value=rpc), \
@@ -343,7 +346,10 @@ class AuditLinkGateTests(unittest.IsolatedAsyncioTestCase):
                     await operation
                 audit.assert_not_called()
             install.assert_not_called()
-        self.assertEqual(rpc.ask.await_count, 1)
+        expected_probes = (32 if status.get('bonded') is False
+                           and all(status.get(flag) is True for flag in
+                                   ('connected', 'encrypted', 'mitm_protected')) else 1)
+        self.assertEqual(rpc.ask.await_count, expected_probes)
         self.assertNotIn('Storage', rpc.ask.call_args.args[0])
         client.disconnect.assert_awaited_once()
         rpc.close.assert_awaited_once()

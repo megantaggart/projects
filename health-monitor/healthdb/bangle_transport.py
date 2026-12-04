@@ -20,6 +20,16 @@ UART_NOTIFY = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 MAX_EXPORT_BYTES = 1048576
 
 
+def security_command(request_id: str) -> bytes:
+    """Fixed metadata-only probe; no app, Storage, clock or security changes."""
+    if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", request_id):
+        raise ValueError("Invalid security request ID")
+    return ('\x10(function(){var s=NRF.getSecurityStatus();Bluetooth.println("HMON1 "+JSON.stringify('
+            '{kind:"security",request_id:' + json.dumps(request_id) +
+            ',board:process.env.BOARD,firmware:process.env.VERSION,connected:!!s.connected,'
+            'encrypted:!!s.encrypted,mitm_protected:!!s.mitm_protected,bonded:!!s.bonded}));})();\n').encode('ascii')
+
+
 def command(action: str, request_id: str, *, name: str | None = None,
             offset: int = 0, length: int = 256) -> bytes:
     """Build one bounded REPL call, with echo suppressed for this line only."""

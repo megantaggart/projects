@@ -2,8 +2,10 @@
 
 BlueZ uses its default agent for Connect-triggered security. The temporary
 default below rejects every foreign device and unauthenticated association;
-unregistering/disconnecting restores BlueZ's preceding agent. It never calls
-Pair, changes a controller setting, or substitutes for live UART security proof.
+unregistering/disconnecting restores BlueZ's preceding agent. BlueZ may enable
+pairability while the default agent is registered and restores its policy when
+it is released. This helper never explicitly changes adapter settings, calls
+Pair, or substitutes for live UART security proof.
 """
 
 import asyncio
@@ -12,6 +14,7 @@ import ctypes
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -25,6 +28,48 @@ from .storage import require_nas_path
 
 
 ADDRESS = re.compile(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
+
+
+async def wait_authenticated(probe, profile, directory, *, timeout=15, interval=0.2):
+    """Wait only for live metadata proof while the caller keeps its agent active.
+
+    A cached host bond is insufficient. No watch file/reading/clock operation is
+    permitted by this helper; a wrong identity fails immediately, and all four
+    flags must become exactly True before its caller can proceed.
+    """
+    from .bangle_capture import save_json
+    if (type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 15
+            or type(interval) not in (int, float) or not math.isfinite(interval) or not 0 <= interval <= 1):
+        raise ValueError("Initial security wait exceeds its fixed bounds")
+    directory = require_nas_path(Path(directory))
+    directory.mkdir(parents=True, exist_ok=True)
+    states = []
+
+    async def prove():
+        while True:
+            state = await probe()
+            if not isinstance(state, dict):
+                raise ValueError("Invalid live security metadata")
+            states.append(state)
+            save_json(directory / "live-security.json", {"states": states, "verified": False})
+            if state.get("board") != "BANGLEJS2" or state.get("firmware") != profile["confirmed_firmware"]:
+                raise ValueError("Actual watch model or firmware differs from its confirmed identity")
+            if any(state.get(key) is not True for key in ("connected", "encrypted", "mitm_protected")):
+                raise ValueError("A connected encrypted MITM link is required before waiting for bonding")
+            if type(state.get("bonded")) is not bool:
+                raise ValueError("Live bonded proof must be explicit boolean metadata")
+            if all(state.get(key) is True for key in ("connected", "encrypted", "mitm_protected", "bonded")):
+                save_json(directory / "live-security.json", {"states": states, "verified": True})
+                return state
+            if len(states) >= 32:
+                raise ValueError("Live security did not settle within the metadata bounds")
+            await asyncio.sleep(interval)
+
+    try:
+        return await asyncio.wait_for(prove(), timeout)
+    except asyncio.TimeoutError as error:
+        save_json(directory / "live-security.json", {"states": states, "verified": False, "timed_out": True})
+        raise ValueError("All four authenticated live flags were not established") from error
 
 
 def protect_runtime():
@@ -194,7 +239,11 @@ def passkey_agent(target, security, event, verify):
 
 @asynccontextmanager
 async def reconnect_agent(root, profile, controller, directory):
-    """Register only around connect; keep all later live security gates intact."""
+    """Cover connect, CCCD and the caller's initial authenticated UART proof.
+
+    The caller releases this context as soon as that proof passes. Every later
+    request retains its own live security gate; this is never a substitute.
+    """
     protect_runtime()
     from .bangle_capture import save_json
     from dbus_fast import BusType

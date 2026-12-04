@@ -66,7 +66,7 @@ class BangleInstallTests(unittest.IsolatedAsyncioTestCase):
         self.root = Path(temporary.name).resolve()
         self.directory = self.root / "synthetic-run"
         self.directory.mkdir()
-        for module in (installer, sys.modules["healthdb.bangle_capture"]):
+        for module in (installer, sys.modules["healthdb.bangle_capture"], sys.modules["healthdb.bangle_agent"]):
             guard = mock.patch.object(module, "require_nas_path", side_effect=Path)
             guard.start()
             self.addCleanup(guard.stop)
@@ -165,6 +165,37 @@ class BangleInstallTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rpc.ask.await_count, 1)
         self.assertNotIn("Storage", rpc.ask.call_args.args[0])
         client.disconnect.assert_awaited_once()
+
+    async def test_agent_remains_active_for_notify_and_delayed_bonded_proof_only(self):
+        active=False;events=[]
+        @asynccontextmanager
+        async def agent_context(*args):
+            nonlocal active
+            active=True;events.append('agent_enter')
+            try:yield
+            finally:active=False;events.append('agent_exit')
+        async def connect():self.assertTrue(active);events.append('connect')
+        async def notify():self.assertTrue(active);events.append('notify')
+        count=0
+        async def proof(*args,**kwargs):
+            nonlocal count
+            self.assertTrue(active);count+=1;events.append('proof')
+            return {'board':'BANGLEJS2','firmware':'synthetic','connected':True,'encrypted':True,
+                    'mitm_protected':True,'bonded':count>1}
+        async def install(*args):self.assertFalse(active);events.append('storage');return 'installed_verified_not_started'
+        client=SimpleNamespace(connect=connect,disconnect=mock.AsyncMock())
+        rpc=SimpleNamespace(start=notify,ask=proof,close=mock.AsyncMock())
+        with mock.patch.dict(sys.modules,{'bleak':SimpleNamespace(BleakClient=mock.Mock(return_value=client))}), \
+             mock.patch.object(installer,'bond_saved_on_nas',return_value=True), \
+             mock.patch.object(installer,'find_watch',new=mock.AsyncMock()), \
+             mock.patch.object(installer,'reconnect_agent',side_effect=agent_context), \
+             mock.patch.object(installer,'watch_operation_lock',side_effect=nullcontext), \
+             mock.patch.object(installer,'require_identity',new=mock.AsyncMock()), \
+             mock.patch.object(installer,'UART',return_value=rpc), \
+             mock.patch.object(installer,'install_file',side_effect=install):
+            await installer.install_watch(self.root,{'address':'00:00:00:00:00:03','confirmed_firmware':'synthetic'},
+                                          {'name':'hci1','address':'00:00:00:00:00:02'},b'synthetic',self.directory)
+        self.assertEqual(events,['agent_enter','connect','notify','proof','proof','agent_exit','storage'])
 
     async def test_notification_is_flushed_before_rpc_result_is_dispatched(self):
         class Client:

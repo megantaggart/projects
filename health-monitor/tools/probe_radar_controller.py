@@ -206,48 +206,58 @@ def probe_metadata(selected_port, expected_mac, cmds, flash_size_bytes, emit, st
                            trace_enabled=False, connect_attempts=1)
     with esp:
         try:
-            if (esp.CHIP_NAME != 'ESP32-C6' or esp.IS_STUB is not False
-                    or getattr(esp, 'secure_download_mode', None) is not False):
-                raise ValueError('Expected unrestricted ESP32-C6 ROM loader is required')
-            before_step()
-            raw_mac = esp.read_mac()
-            if (not isinstance(raw_mac, (tuple, list)) or len(raw_mac) != 6
-                    or any(type(item) is not int or not 0 <= item <= 255 for item in raw_mac)):
-                raise ValueError('Factory base MAC reply is invalid')
-            actual = ''.join(f'{item:02x}' for item in raw_mac)
-            result['lease_mac_matches'] = actual == expected_mac
-            emit('identity', {'factory_base_mac': actual, 'lease_expected_mac': expected_mac,
-                             'matched': result['lease_mac_matches'], 'semantics': 'factory BASE_MAC; default WiFi station address'})
-            if not result['lease_mac_matches']:
-                raise ValueError('Factory base MAC differs from the preserved station lease')
-            before_step()
-            security = esp.get_security_info()
-            emit('security', security)
-            if (not isinstance(security, dict) or not isinstance(security.get('parsed_flags'), dict)
-                    or security['parsed_flags'].get('SECURE_DOWNLOAD_ENABLE') is not False):
-                raise ValueError('Restricted-download security metadata requires review')
-            before_step()
-            cmds.attach_flash(esp)
-            before_step()
-            size_label = cmds.detect_flash_size(esp)
-            if not isinstance(size_label, str) or not re.fullmatch(r'(?:[1248]|16|32|64|128)MB', size_label):
-                raise ValueError('Detected flash size is unknown')
-            size = flash_size_bytes(size_label)
-            if type(size) is not int or not 1048576 <= size <= 128 * 1048576:
-                raise ValueError('Detected flash-size conversion is outside bounds')
-            result['flash_size_known'] = True
-            emit('probe', {'chip_name': esp.CHIP_NAME, 'flash_size_label': size_label,
-                           'flash_size_bytes': size, **result})
+            inspect_rom_metadata(esp, expected_mac, cmds, flash_size_bytes, emit, result, before_step)
             return result
         finally:
-            # The reviewed native USB reset returns to the normal boot sequence.
-            # Actual application startup is a separate observation, not asserted.
-            if esp.CHIP_NAME == 'ESP32-C6':
-                begin_cleanup()
-                esp.hard_reset(uses_usb=True)
-                result['normal_reset_requested'] = True
-                with suppress(Exception):
-                    emit('normal-reset', {'requested': True, 'application_running_verified': False})
+            request_normal_reset(esp, emit, result, begin_cleanup)
+
+
+def inspect_rom_metadata(esp, expected_mac, cmds, flash_size_bytes, emit, state, before_step=lambda: None):
+    """Shared read-only identity/size probe; private metadata stays with caller."""
+    if (esp.CHIP_NAME != 'ESP32-C6' or esp.IS_STUB is not False
+            or getattr(esp, 'secure_download_mode', None) is not False):
+        raise ValueError('Expected unrestricted ESP32-C6 ROM loader is required')
+    before_step()
+    raw_mac = esp.read_mac()
+    if (not isinstance(raw_mac, (tuple, list)) or len(raw_mac) != 6
+            or any(type(item) is not int or not 0 <= item <= 255 for item in raw_mac)):
+        raise ValueError('Factory base MAC reply is invalid')
+    actual = ''.join(f'{item:02x}' for item in raw_mac)
+    state['lease_mac_matches'] = actual == expected_mac
+    emit('identity', {'factory_base_mac': actual, 'lease_expected_mac': expected_mac,
+                     'matched': state['lease_mac_matches'], 'semantics': 'factory BASE_MAC; default WiFi station address'})
+    if not state['lease_mac_matches']:
+        raise ValueError('Factory base MAC differs from the preserved station lease')
+    before_step()
+    security = esp.get_security_info()
+    emit('security', security)
+    if (not isinstance(security, dict) or not isinstance(security.get('parsed_flags'), dict)
+            or security['parsed_flags'].get('SECURE_DOWNLOAD_ENABLE') is not False):
+        raise ValueError('Restricted-download security metadata requires review')
+    before_step()
+    cmds.attach_flash(esp)
+    before_step()
+    size_label = cmds.detect_flash_size(esp)
+    if not isinstance(size_label, str) or not re.fullmatch(r'(?:[1248]|16|32|64|128)MB', size_label):
+        raise ValueError('Detected flash size is unknown')
+    size = flash_size_bytes(size_label)
+    if type(size) is not int or not 1048576 <= size <= 128 * 1048576:
+        raise ValueError('Detected flash-size conversion is outside bounds')
+    state['flash_size_known'] = True
+    metadata = {'chip_name': esp.CHIP_NAME, 'flash_size_label': size_label,
+                'flash_size_bytes': size, 'factory_base_mac': actual, 'security': security}
+    emit('probe', {**metadata, **state})
+    return metadata
+
+
+def request_normal_reset(esp, emit, state, begin_cleanup=lambda: None):
+    """Shared documented native reset; never claim application startup."""
+    if esp.CHIP_NAME == 'ESP32-C6':
+        begin_cleanup()
+        esp.hard_reset(uses_usb=True)
+        state['normal_reset_requested'] = True
+        with suppress(Exception):
+            emit('normal-reset', {'requested': True, 'application_running_verified': False})
 
 
 NAS_SERVER = GUARD + r'''

@@ -110,20 +110,48 @@ class ContextCleanupTests(unittest.IsolatedAsyncioTestCase):
     def context(self):
         return agent.reconnect_agent(self.root, PROFILE, CONTROLLER, self.root / "run")
 
-    async def test_default_is_scoped_to_connect_and_removed_before_later_work(self):
+    async def test_default_covers_notify_and_initial_proof_then_releases_before_later_work(self):
         output, errors = io.StringIO(), io.StringIO()
         with redirect_stdout(output), redirect_stderr(errors):
             async with self.context():
                 self.actions.append("connect")
+                self.actions.append("notify")
                 self.assertEqual(await self.state["handler"].RequestPasskey(TARGET), 123)
+                self.actions.append("live_proof")
             self.actions.append("later_uart")
-        self.assertEqual(self.actions, ["register", "default", "connect", "unregister", "disconnect", "later_uart"])
+        self.assertEqual(self.actions, ["register", "default", "connect", "notify", "live_proof", "unregister", "disconnect", "later_uart"])
         self.assertEqual(output.getvalue() + errors.getvalue(), "")
         self.manager.call_register_agent.assert_awaited_once_with(self.state["path"], "KeyboardOnly")
         self.manager.call_request_default_agent.assert_awaited_once_with(self.state["path"])
         saved = self.mocks[-1].call_args.args[1]
         self.assertNotIn(SECURITY["passkey"], json.dumps(saved))
         self.assertEqual(saved["events"][-1]["event"], "agent_bus_disconnected")
+
+    async def test_late_passkey_and_mask7_wait_keep_default_agent_until_actual_bonded_proof(self):
+        states=[{'board':'BANGLEJS2','firmware':PROFILE['confirmed_firmware'],
+                 'connected':True,'encrypted':True,'mitm_protected':True,'bonded':bonded}
+                for bonded in (False,True)]
+        async def probe():
+            self.assertNotIn('unregister',self.actions)
+            if len(states)==1:
+                self.assertEqual(await self.state['handler'].RequestPasskey(TARGET),123)
+            return states.pop(0)
+        async with self.context():
+            actual=await agent.wait_authenticated(probe,PROFILE,self.root/'proof',interval=0)
+            self.assertTrue(actual['bonded'])
+            self.assertNotIn('unregister',self.actions)
+        self.assertEqual(self.actions[-2:],['unregister','disconnect'])
+
+    async def test_persistent_mask7_times_out_without_treating_host_bond_as_live_proof(self):
+        state={'board':'BANGLEJS2','firmware':PROFILE['confirmed_firmware'],
+               'connected':True,'encrypted':True,'mitm_protected':True,'bonded':False}
+        async with self.context():
+            with self.assertRaises(ValueError):
+                await agent.wait_authenticated(mock.AsyncMock(return_value=state),PROFILE,
+                                               self.root/'proof',timeout=.02,interval=.001)
+        saved=[call.args[1] for call in self.mocks[-1].call_args_list if 'verified' in call.args[1]][-1]
+        self.assertFalse(saved['verified']);self.assertTrue(saved['timed_out'])
+        self.assertEqual(self.actions[-2:],['unregister','disconnect'])
 
     async def test_body_failure_still_unregisters_and_disconnects(self):
         with self.assertRaises(ValueError):

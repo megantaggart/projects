@@ -101,8 +101,10 @@ exact selected watch/controller path and rejects every foreign or unauthenticate
 association. It reads the physically configured passkey only from protected NAS
 state after the gateway, runtime and authenticated bond checks. Before negotiation
 the exact selected bond/cache is preserved and read back on NAS. The agent is
-removed after connection establishment, before UART data access; its D-Bus owner
-is closed on all exit paths. A shared operation lock serializes installer,
+removed after CCCD setup and the initial live authenticated UART proof, before
+clock/history operations; a bounded metadata-only probe waits for a settling
+bond without treating cached host state as proof. Its D-Bus owner is closed on
+all exit paths. A shared operation lock serializes installer,
 capture and sync, while a distinct agent lock protects temporary dispatch without
 deadlocking an already locked sync operation. This mechanism calls no explicit
 Pair, changes no radio setting and never substitutes saved flags for the live

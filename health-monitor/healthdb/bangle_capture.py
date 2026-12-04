@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import configparser
-from contextlib import suppress
+from contextlib import AsyncExitStack, suppress
 from datetime import datetime, timezone
 import importlib.util
 import json
@@ -22,8 +22,8 @@ import uuid
 
 from .bangle import SCHEMA, parse_bangle
 from .bangle_transport import (ExportAssembler, FrameDecoder, UART_NOTIFY, UART_SERVICE,
-                               UART_WRITE, command, write_chunks)
-from .bangle_agent import reconnect_agent, watch_operation_lock
+                               UART_WRITE, command, security_command, write_chunks)
+from .bangle_agent import reconnect_agent, wait_authenticated, watch_operation_lock
 from .bluetooth_adapter import require_identity, resolve_identity
 from .gateway_paths import bluetooth_directory, bluetooth_receipt, gateway_name
 from .storage import data_root, require_nas_path
@@ -180,7 +180,7 @@ def validate_info(info, profile):
 
 
 async def capture_connection(client, directory, profile, seconds, *, export_backlog=False,
-                             queue_size=QUEUE_SIZE, disconnected=None):
+                             queue_size=QUEUE_SIZE, disconnected=None, handshake_complete=None):
     """Capture one connected UART; fake clients can exercise this without radio."""
     directory = require_nas_path(directory)
     directory.mkdir(parents=True, exist_ok=False)
@@ -250,11 +250,12 @@ async def capture_connection(client, directory, profile, seconds, *, export_back
         if failed.is_set() or worker.done():
             raise RuntimeError("Notification persistence or decoding failed")
         request_id = uuid.uuid4().hex
-        kind = {"info": "info", "list": "manifest", "read": "chunk"}[action]
+        kind = {"info": "info", "list": "manifest", "read": "chunk", "security": "security"}[action]
         future = asyncio.get_running_loop().create_future()
         pending[request_id] = (kind, future)
         try:
-            for part in write_chunks(command(action, request_id, **kwargs)):
+            payload = security_command(request_id) if action == "security" else command(action, request_id, **kwargs)
+            for part in write_chunks(payload):
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
                     raise TimeoutError("Bounded Bangle capture deadline reached")
@@ -280,10 +281,13 @@ async def capture_connection(client, directory, profile, seconds, *, export_back
 
     try:
         await asyncio.wait_for(client.start_notify(UART_NOTIFY, notification), 5)
+        await wait_authenticated(lambda: request("security"), profile, directory / "handshake")
         before = utc_now()
         started = time.monotonic()
         info = await request("info")
         validate_info(info, profile)
+        if handshake_complete is not None:
+            await handshake_complete()
         document["info"] = info
         document["clock_check"] = {"request_started_utc": before, "reply_durable_utc": utc_now(),
                                     "round_trip_seconds": time.monotonic() - started,
@@ -409,15 +413,17 @@ async def _capture(scan_seconds=15, capture_seconds=30, *, export_backlog=False,
             client = BleakClient(device, pair=False, timeout=60, bluez={"adapter": controller["name"]},
                                  disconnected_callback=lambda _: disconnected.set())
             try:
-                async with reconnect_agent(root, profile, controller, directory / f"agent-{attempt + 1}"):
+                async with AsyncExitStack() as handshake:
+                    await handshake.enter_async_context(reconnect_agent(root, profile, controller, directory / f"agent-{attempt + 1}"))
                     await asyncio.wait_for(client.connect(), 60)
-                notify = client.services.get_characteristic(UART_NOTIFY)
-                write = client.services.get_characteristic(UART_WRITE)
-                if not notify or not write or "notify" not in notify.properties or "write" not in write.properties:
-                    raise ValueError("Expected Nordic UART notify/write characteristics are unavailable")
-                detail = await capture_connection(client, directory / f"connection-{attempt + 1}", profile,
-                                                  capture_seconds, export_backlog=export_backlog,
-                                                  disconnected=disconnected)
+                    notify = client.services.get_characteristic(UART_NOTIFY)
+                    write = client.services.get_characteristic(UART_WRITE)
+                    if not notify or not write or "notify" not in notify.properties or "write" not in write.properties:
+                        raise ValueError("Expected Nordic UART notify/write characteristics are unavailable")
+                    detail = await capture_connection(client, directory / f"connection-{attempt + 1}", profile,
+                                                      capture_seconds, export_backlog=export_backlog,
+                                                      disconnected=disconnected,
+                                                      handshake_complete=handshake.aclose)
                 document["connections"].append({"directory": f"connection-{attempt + 1}", "status": detail["status"],
                                                  "import_eligible": detail.get("import_eligible", False)})
                 document["status"] = detail["status"]

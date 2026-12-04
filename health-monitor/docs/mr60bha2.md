@@ -154,6 +154,79 @@ metadata reports are flushed only to NAS; terminal output contains fixed
 statuses/booleans. A NAS start receipt must be flushed before device contact.
 Profile gates and code tests are not evidence of delivered firmware validation.
 
+## Same-version controller security candidate
+
+The generic
+[2024.12.2 candidate](../devices/mr60bha2/esphome-2024.12.2-no-ota.yaml)
+targets the vendor's public project-2.0 configuration. It has not been compiled,
+installed or validated on a device. Its
+[public source manifest](../devices/mr60bha2/public-source-pins.json)
+pins the compiler release/commit, ESP-IDF release, platform commit, Noise library
+version and a historical vendor component commit. Project version 2.0 alone
+cannot prove the original floating `main` component revision, so this is a
+compatibility candidate, not a claim to reproduce an original binary exactly.
+
+The candidate keeps the vendor name/MAC suffix, ESP32-C6 board definition,
+4 MB flash setting, GPIO16/17 radar UART at 115200, GPIO22/23 I2C, GPIO1 LED,
+BH1750 and the project-2.0 breathing/heart-rate/distance entities. It retains the
+external component rather than changing to newer presence/target-count APIs or
+updating radar firmware. The modified project version distinguishes the security
+variant without renaming the network device or entities.
+
+The security changes are deliberately small:
+
+- Require a unique, nonzero 32-byte Noise PSK for the native API.
+- Compile with logger level `NONE` and serial baud rate zero; no sensor debug
+  output or UART log capture is used as a data path.
+- Omit OTA, captive portal, web server, MQTT and Home Assistant actions. USB is
+  the initial maintenance route. In this release the captive portal adds a web
+  firmware-upload handler separately from native OTA, so leaving it enabled
+  would defeat a plan that only password-protected native OTA.
+- Keep the fallback AP's factory SSID but require a separate strong per-device
+  AP PSK. It offers encrypted API access, not an HTTP provisioning/upload page.
+  It is not an open setup network.
+
+Supply the two `!secret` values only in a private NAS build directory. This
+repository contains no usable keys or sample secret values. The resolved YAML,
+firmware, compiler output, caches, dependency archives/hashes and recovery notes
+must remain on NAS. The public manifest is not a complete dependency lock:
+transitive versions and archive hashes still require capture before any build.
+
+### Preserve the provisioned Wi-Fi settings
+
+Do not add station `ssid`, `password` or `networks` entries. In the pinned
+[Wi-Fi implementation](https://github.com/esphome/esphome/blob/4b51ba3fa4061df52e6c8abeac3d074003073502/esphome/components/wifi/wifi_component.cpp),
+an initially unconfigured station uses preference key `88491487`, then loads
+the saved station before deciding between station/AP operation. Its
+[saved structure](https://github.com/esphome/esphome/blob/4b51ba3fa4061df52e6c8abeac3d074003073502/esphome/components/wifi/wifi_component.h)
+is packed SSID/password arrays of 33/65 bytes; the
+[ESP32 backend](https://github.com/esphome/esphome/blob/4b51ba3fa4061df52e6c8abeac3d074003073502/esphome/components/esp32/preferences.cpp)
+uses the `esphome` NVS namespace. The pinned Wi-Fi schema accepts an AP without
+configured station networks, so keeping that AP allows this saved-key path
+without retaining the captive portal. These are source compatibility facts,
+not proof that every firmware update preserves credentials.
+
+Before any later installation, verify the preserved original partition table,
+application descriptor/framework version and NVS against the candidate. An
+application-only write must stay inside the reviewed application partition and
+leave NVS, boot selection, partition table and bootloader intact. Do not erase
+flash or upload a merged factory image as a shortcut. A failed NVS open can
+cause the ESP32 backend to erase NVS, so keeping the version and schema does not
+replace these checks or the original verified backup.
+
+Current [Wi-Fi documentation](https://esphome.io/components/wifi/)
+describes retention for provisioned credentials with no configured station
+credentials and non-erasing OTA; that statement is not a guarantee for arbitrary
+serial uploads or cross-version migrations. The separate
+[current OTA documentation](https://esphome.io/components/ota/esphome/)
+describes encrypted OTA in newer releases. This compatibility candidate does not
+upgrade merely to gain it and does not enable plaintext firmware transport.
+
+ESPHome 2024.12.2 and its dependencies are older releases. API encryption and
+removing unused update/web paths reduce exposure; they do not establish current
+security support or prove that the firmware is fully patched. A later version
+upgrade requires its own compatibility and security review.
+
 ## Identify the hardware before connecting it
 
 Record the delivered PCB/model markings, connector labels, controller, firmware

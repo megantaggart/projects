@@ -135,8 +135,8 @@ def parse_bangle(raw: bytes, *, collection_id: str = "bangle2", clock_evidence: 
         if not isinstance(frame, dict):
             result["issues"].append(_issue(row, "invalid_frame"))
             continue
-        if frame.get("kind") in ("info", "manifest", "chunk", "error"):
-            if frame.get("kind") in ("info", "error"):
+        if frame.get("kind") in ("info", "manifest", "chunk", "error", "security"):
+            if frame.get("kind") in ("info", "error", "security"):
                 result["metadata"]["transport_info"].append(frame)
             continue  # Transport evidence is preserved, not a health reading.
         event = frame.get("record")
