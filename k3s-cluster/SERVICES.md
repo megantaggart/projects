@@ -69,6 +69,8 @@ are already recoverable there. Inventory and protect each volume separately.
 Live etcd stays on local storage with NAS snapshots and the matching server token.
 All health records, keys, source material and database snapshots remain NAS-only.
 The single NAS and single GPU remain separate availability dependencies.
+Periodic [USB backups](docs/usb-nas-backup.md) provide independent ordinary-file
+copies after a successful run; they do not make the live NAS highly available.
 
 For Audiobookshelf, serving NAS media takes priority over retaining every recent
 progress change. Its live SQLite config remains local to its server; recurring
@@ -83,11 +85,11 @@ Docker containers remain available for reviewed rollback. The unused legacy host
 URL is intentionally retired; there is no compatibility proxy.
 
 Two observers monitor actual Audiobookshelf/downloader availability separately
-from backup success. Its accepted LAN address returns API200 without authentication
-from an external LAN client, while both node-origin observers return403. A known
-external-bypass flag retains the warning until an explicit external recheck or
-policy repair; app availability also requires static-root200. No probe resets
-credentials or reads API response bodies.
+from backup success. The earlier external LAN authentication bypass was repaired
+on 4 December: fresh cookie-free API403 and normal authenticated API200 were
+verified before both known-bypass flags were cleared. App availability also
+requires static-root200. No recurring probe resets credentials or reads API
+response bodies.
 
 Audiobookshelf passed a controlled mini-PC-to-GPU restore with the former actual
 process confirmed stopped before the replacement started. Both its original URL

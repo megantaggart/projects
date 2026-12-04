@@ -15,6 +15,12 @@ Home Assistant has a native alarm dashboard. A restricted Dell kiosk displays
 the independent wall over HDMI and automatically recovers its browser session.
 Private URLs, manifests and acceptance records remain on NAS.
 
+Ordinary-file NAS backups now have a separate [USB backup design](docs/usb-nas-backup.md):
+independent ext4 disks, six-hour rsync schedules, guarded UUID mounts and
+authenticated read-only browsing. Detailed assignments stay on NAS. An initial
+copy is not a completed backup; status must distinguish progress from a verified
+successful run.
+
 ## Agreed roles
 
 | Machine | Cluster role | Local duties |
@@ -24,7 +30,7 @@ Private URLs, manifests and acceptance records remain on NAS.
 | k3s-cp-03 | Full voting K3s server; ordinary application scheduling blocked | Bluetooth health capture installed on the host |
 | k3s-gpu-01 | Application worker, including GPU workloads | Existing GPU workstation services remain until individually migrated |
 | k3s-worker-01 | Running application worker | First Dell, OptiPlex 9020 |
-| k3s-worker-02 | Additional worker after hardware and disk checks | Second Dell, pending |
+| k3s-worker-02 | Additional light worker after hardware and disk checks | Beelink M2, pending |
 | Home Assistant mini PC | Deferred until its installation is identified | Existing Home Assistant |
 
 The three initial voters are **k3s-cp-01 and both Pi 5s**. The Pis are not planned
@@ -46,7 +52,8 @@ while adding worker machines. See [K3s embedded etcd HA](https://docs.k3s.io/dat
 
 As of 3 December 2026, **K3s v1.37.2+k3s1 is running on five Ready nodes**:
 three full embedded-etcd/control-plane servers, the Dell worker and the GPU worker.
-The second Dell still needs hardware checks. The read-only health dashboard,
+The Beelink M2 is planned as the next light worker, pending hardware and OS checks.
+The read-only health dashboard,
 Audiobookshelf and downloader now run in K3s. Audiobookshelf has passed a
 controlled stopped-owner restore on the other NAS-capable host; it has one
 active writer, consistent quarter-hour NAS backups and bounded retention.

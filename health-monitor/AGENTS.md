@@ -8,6 +8,10 @@ not an application to revive. Read README.md and DESIGN.md before implementation
 - Never put real records, source reports, databases, images, derived reports,
   credentials or personal handovers in this code project, GitHub, or another
   remote service. This rule includes private repositories and temporary files.
+- The user has authorised ordinary-file NAS backup copies on specifically
+  inspected local USB backup disks managed by the cluster backup service. This
+  backup-only exception preserves private access; live health storage remains
+  NAS-only, with no application fallback to USB or a node's system disk.
 - Use NAS `Archive/` for preserved old systems and source snapshots. Do not alter
   archived originals. New runtime data belongs in NAS `health-monitor/`.
 - Keep real payloads out of command-line arguments, console output, tests and

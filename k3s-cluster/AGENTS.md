@@ -19,6 +19,11 @@
   two distinct healthy peer voters; never force playback interruption at 04:00.
 - Keep real health data, captures, keys, credentials, detailed live inventories
   and private operational evidence on NAS. No local fallback or cloud transfer.
+- The user has authorised periodic ordinary-file NAS backups onto the specifically
+  inspected USB backup disks. This is a backup-copy exception only: live health
+  storage stays on NAS, applications never fall back to USB, and backup access
+  must preserve private permissions. Assignment manifests and detailed copy logs
+  stay NAS-only; source code, GitHub and cloud storage remain prohibited for data.
 - Keep tokens, passwords, real kubeconfigs and private keys out of this repo.
 - OS login keys and root-only mount bootstrap credentials may live on their
   intended hosts where required for boot and access. Transfer them directly,

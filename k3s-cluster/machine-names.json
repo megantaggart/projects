@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "status": "five_nodes_running_k3s_v1.37.2+k3s1; second_dell_pending",
+  "status": "five_nodes_running_k3s_v1.37.2+k3s1; beelink_m2_worker_pending",
   "machines": [
     {"name": "k3s-cp-01", "hardware_role": "repurposed_mini_pc", "cluster_role": "server", "voter": true, "ordinary_applications": true},
     {"name": "k3s-cp-02", "hardware_role": "pi5_kodi", "cluster_role": "server", "voter": true, "ordinary_applications": false, "local_service": "Kodi"},
     {"name": "k3s-cp-03", "hardware_role": "pi5_bluetooth", "cluster_role": "server", "voter": true, "ordinary_applications": false, "local_service": "Bluetooth capture"},
     {"name": "k3s-gpu-01", "hardware_role": "gpu_workstation", "cluster_role": "worker", "voter": false, "ordinary_applications": true},
     {"name": "k3s-worker-01", "hardware_role": "dell_9020", "cluster_role": "worker", "voter": false, "ordinary_applications": true},
-    {"name": "k3s-worker-02", "hardware_role": "older_dell", "cluster_role": "worker", "voter": false, "ordinary_applications": true}
+    {"name": "k3s-worker-02", "hardware_role": "beelink_m2", "cluster_role": "worker", "voter": false, "ordinary_applications": true}
   ]
 }
