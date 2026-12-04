@@ -166,7 +166,11 @@ def rpc_command(expression, request_id, *, secure=True, link_proof=None):
             + "var v=(function(){" + expression + "})();Bluetooth.println('HMIN1 '+JSON.stringify({id:"
             + js(request_id) + ",ok:true,value:v}));}catch(e){Bluetooth.println('HMIN1 '+JSON.stringify({id:"
             + js(request_id) + ",ok:false,error:String(e)}));}})();\n")
-    return body.encode("ascii")
+    command=body.encode("ascii")
+    if link_proof is not None and (not command.startswith(b'\x10') or not command.endswith(b'\n')
+            or any(byte<32 or byte>126 for byte in command[1:-1])):
+        raise ValueError('Stored-key installer requires one printable buffered line')
+    return command
 
 
 class UART:
@@ -203,14 +207,17 @@ class UART:
             raise ValueError('Explicit current link security metadata is required')
         self._live_security = {key: state[key] for key in ('connected', 'encrypted', 'mitm_protected', 'bonded')}
 
-    async def _authorize(self):
+    async def _authorize(self, *, buffered_chunk=False):
         if not _is_link_proof(self.link_proof) or self._live_security is None:
             raise ValueError('Independent current link proof and live metadata are required')
         if self.failure or self.worker is None or self.worker.done():
             self.link_proof.revoke('external')
             raise RuntimeError('Installer notification persistence is not healthy')
 
-        await self.link_proof.authorize(self.client, self._live_security)
+        if buffered_chunk:
+            await self.link_proof._checkpoint_buffered_chunk(self.client, self._live_security)
+        else:
+            await self.link_proof.authorize(self.client, self._live_security)
         if self.failure or self.worker.done():
             self.link_proof.revoke('external')
             raise RuntimeError('Installer notification persistence is not healthy')
@@ -276,9 +283,10 @@ class UART:
         try:
             command = rpc_command(expression, request_id, secure=secure,
                                   link_proof=self.link_proof if self._proof_mode else None)
-            for part in write_chunks(command):
+            parts=tuple(write_chunks(command))
+            for index,part in enumerate(parts):
                 if secure and self._proof_mode:
-                    await self._authorize()
+                    await self._authorize(buffered_chunk=index not in (0,len(parts)-1))
                 await asyncio.wait_for(self.client.write_gatt_char(UART_WRITE, part, response=True), 5)
             done, _ = await asyncio.wait((future, self.worker), timeout=10, return_when=asyncio.FIRST_COMPLETED)
             if self.worker in done:

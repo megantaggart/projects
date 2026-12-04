@@ -168,7 +168,7 @@
   }
   global.HMON = {
     authorizeStoredKey:function (id) {
-      if (!storedKeyMode || !pairingLocked || !hostMatches() || typeof id !== "string" ||
+      if (!storedKeyMode || busy || !pairingLocked || !hostMatches() || typeof id !== "string" ||
           id.length !== 32 || /[^0-9a-f]/.test(id)) return;
       linkAuthorized = true;
       var status = NRF.getSecurityStatus();

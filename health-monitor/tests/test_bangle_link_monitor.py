@@ -28,7 +28,11 @@ def datagram(kind, payload, *, index=INDEX):
 class Socket:
     def __init__(self):
         self.queue=deque();self.drops=0;self.closed=False;self.settings=[]
-    def getsockopt(self,*args):return struct.pack('=9I',*([0]*8+[self.drops]))
+    def getsockopt(self,*args):
+        if args[1]==39:return 31
+        if args[1]==socket.SO_TYPE:return socket.SOCK_RAW
+        if args[1]==38:return 1
+        return struct.pack('=9I',*([0]*8+[self.drops]))
     def recvmsg(self,*args):
         if not self.queue:raise BlockingIOError
         value=self.queue.popleft()
@@ -109,6 +113,28 @@ class RuntimeProofTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(OSError):await armed.drain()
         self.assertTrue(armed._proof.status()['revoked'])
 
+    async def test_buffered_checkpoint_requires_full_authorization_and_checks_live_revocations(self):
+        armed=await self.arm_ready();await armed.wait_ready(timeout=.2)
+        with self.assertRaises(LinkProofError):await armed._checkpoint_buffered_chunk(self.client,FLAGS)
+        await armed.authorize(self.client,FLAGS)
+        with mock.patch.object(monitor,'load_key_snapshot') as load,\
+             mock.patch('healthdb.bluetooth_adapter.require_identity') as identity:
+            self.assertTrue(await armed._checkpoint_buffered_chunk(self.client,FLAGS))
+        load.assert_not_called();identity.assert_not_called()
+        self.socket.drops+=1
+        with self.assertRaises(LinkProofError):await armed._checkpoint_buffered_chunk(self.client,FLAGS)
+
+    async def test_buffered_checkpoint_rejects_foreign_client_changed_flags_and_disconnect(self):
+        for scenario in ('client','flags','disconnect'):
+            with self.subTest(scenario=scenario):
+                armed=await self.arm_ready();await armed.wait_ready(timeout=.2)
+                await armed.authorize(self.client,FLAGS)
+                if scenario=='disconnect':self.socket.queue.append(datagram(3,event(5,b'\0'+struct.pack('<H',11)+b'\x13')))
+                try:
+                    with self.assertRaises(LinkProofError):
+                        await armed._checkpoint_buffered_chunk(SimpleNamespace(is_connected=True) if scenario=='client' else self.client,dict(FLAGS,encrypted=False) if scenario=='flags' else FLAGS)
+                finally:await armed.close()
+
     async def test_identity_key_io_and_fsync_cannot_hide_queued_revocation(self):
         for stage in ('identity_disconnect','key_read_disconnect','identity_drop','identity_rekey','fsync_disconnect'):
             with self.subTest(stage=stage):
@@ -170,8 +196,8 @@ class RuntimeProofTests(unittest.IsolatedAsyncioTestCase):
 class BootstrapTests(unittest.TestCase):
     def test_monitor_channel_only_and_capabilities_dropped_before_private_key_reads(self):
         stream=Socket();address=struct.pack('=HHH',31,65535,2);actions=[]
-        def name(fd,buffer,length):ctypes.memmove(buffer,address,6);return 0
-        libc=SimpleNamespace(bind=mock.Mock(return_value=0),getsockname=mock.Mock(side_effect=name))
+        # Real Linux MONITOR getname fails EBADFD despite successful bind.
+        libc=SimpleNamespace(bind=mock.Mock(return_value=0),getsockname=mock.Mock(side_effect=OSError(77,'synthetic EBADFD')))
         capabilities={key:monitor.CAP_NET_RAW for key in ('CapEff','CapPrm','CapInh','CapAmb')}
         with mock.patch('healthdb.bangle_agent.protect_runtime'),mock.patch.object(monitor.os,'geteuid',return_value=1000,create=True),\
              mock.patch.object(monitor,'process_capabilities',return_value=(capabilities,'1')),\
@@ -184,7 +210,26 @@ class BootstrapTests(unittest.TestCase):
         key.assert_not_called();self.assertEqual(actions,['dropped'])
         opened.assert_called_once_with(31,socket.SOCK_RAW,1)
         self.assertEqual(libc.bind.call_args.args[1],address)
+        libc.getsockname.assert_not_called()
         result.close();self.assertTrue(stream.closed)
+
+    def test_kernel_socket_mismatch_or_bind_failure_closes_and_drops_capabilities(self):
+        for stage in ('bind','family','type','protocol'):
+            with self.subTest(stage=stage):
+                stream=Socket();libc=SimpleNamespace(bind=mock.Mock(return_value=-1 if stage=='bind' else 0))
+                real_get=stream.getsockopt
+                def get(level,option,*args):
+                    mismatch={'family':39,'type':socket.SO_TYPE,'protocol':38}.get(stage)
+                    return -1 if option==mismatch else real_get(level,option,*args)
+                capabilities={key:monitor.CAP_NET_RAW for key in ('CapEff','CapPrm','CapInh','CapAmb')}
+                with mock.patch('healthdb.bangle_agent.protect_runtime'),mock.patch.object(monitor.os,'geteuid',return_value=1000,create=True),\
+                     mock.patch.object(monitor,'process_capabilities',return_value=(capabilities,'1')),\
+                     mock.patch.object(monitor.socket,'AF_BLUETOOTH',31,create=True),mock.patch.object(monitor.socket,'BTPROTO_HCI',1,create=True),\
+                     mock.patch.object(monitor.socket,'socket',return_value=stream),mock.patch.object(stream,'getsockopt',side_effect=get),\
+                     mock.patch.object(monitor.ctypes,'CDLL',return_value=libc),mock.patch.object(monitor,'drop_capabilities') as dropped,\
+                     mock.patch.object(monitor,'load_key_snapshot') as key,self.assertRaises(LinkProofError):
+                    monitor.open_receive_only_monitor()
+                self.assertTrue(stream.closed);dropped.assert_called_once();key.assert_not_called()
 
     def test_capability_disposal_checks_all_four_zero_and_no_new_privileges(self):
         libc=SimpleNamespace(prctl=mock.Mock(return_value=0),capset=mock.Mock(return_value=0))

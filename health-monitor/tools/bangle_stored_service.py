@@ -27,7 +27,7 @@ def render_service(interpreter,gateway,directory,data_root,runtime_directory='/r
     from pathlib import PurePosixPath
     import re
     root=PurePosixPath(data_root);code=PurePosixPath(directory)
-    if (not root.is_absolute() or '..' in root.parts or not code.is_relative_to(root)
+    if (not root.is_absolute() or root==PurePosixPath('/') or '..' in root.parts or not code.is_relative_to(root)
             or any(value in str(root)+str(code) for value in ('\0','\n','\r'))
             or not re.fullmatch(r'/run/user/[1-9][0-9]{0,6}',runtime_directory)):
         raise ValueError('Verified NAS root and private runtime directory are required')

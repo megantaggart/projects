@@ -30,10 +30,35 @@ heart-rate samples. Movement remains a firmware counter; do not sum it or treat
 it as steps, distance or energy.
 
 No stream is sent unless the connection reports encryption and MITM protection.
-The app does not change Bluetooth security or create a passkey. Arrival setup
+In the default policy the app does not change Bluetooth security or create a passkey. Arrival setup
 must establish a suitable bonded connection separately, with host pairing state
 confined to NAS by the existing Bluetooth storage setup. Watch compatibility
 with that policy remains to verify.
+
+## Explicit stored-key proof policy
+
+The default `bonded` policy requires all four live connected/encrypted/MITM/bonded
+flags. A separately reviewed `stored-ltk-v1` policy handles firmware that reports
+`bonded: false` after successfully reusing an authenticated stored key. It never
+changes that reported flag to true or accepts cached host bond state as proof.
+
+This mode requires matching NAS host/watch configuration and an exact trusted
+host. The watch preserves the reviewed passkey/MITM options, disables new pairing
+and requires encrypted UART. A receive-only Linux HCI monitor independently proves
+a fresh connection encrypted using the exact current authenticated 128-bit NAS
+key, with successful encryption and no new pairing. Drops, truncated records,
+disconnects, key changes and client/identity mismatches revoke the proof.
+The collector then authorizes that single watch connection; all data, clock and
+acknowledgement APIs remain blocked until authorization. Reconnection requires
+fresh proof. Offline buffering remains independent of this connection policy.
+
+The named system reader starts as the ordinary account with only temporary
+`CAP_NET_RAW` to open the receive-only monitor, then discards every capability
+before reading private configuration or keys. Its zero-swap/core and NAS guards
+remain mandatory. The old user reader must be disabled before starting this
+reader. Installation and activation require exact source verification and NAS
+rollback receipts; the presence of this implementation does not establish live
+deployment or successful collection.
 
 ## Host integration
 

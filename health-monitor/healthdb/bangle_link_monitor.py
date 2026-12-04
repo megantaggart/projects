@@ -73,8 +73,14 @@ def open_receive_only_monitor():
         libc = ctypes.CDLL(None, use_errno=True)
         if libc.bind(stream.fileno(), address, len(address)):
             raise LinkProofError('Receive-only monitor binding failed')
-        actual = ctypes.create_string_buffer(6); length = ctypes.c_uint(6)
-        if libc.getsockname(stream.fileno(), actual, ctypes.byref(length)) or length.value != 6 or actual.raw != address:
+        # Linux MONITOR requires HCI_DEV_NONE, so hci_sock_getname returns
+        # EBADFD: it requires a controller-specific hdev which MONITOR lacks.
+        # Successful bind to the exact constant sockaddr selects channel 2.
+        # Independently check the kernel socket kind; never bind a sender.
+        # Linux net/bluetooth/hci_sock.c: hci_sock_bind/getname/sendmsg.
+        if (stream.getsockopt(socket.SOL_SOCKET, 39) != socket.AF_BLUETOOTH  # SO_DOMAIN
+                or stream.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_RAW
+                or stream.getsockopt(socket.SOL_SOCKET, 38) != socket.BTPROTO_HCI):  # SO_PROTOCOL
             raise LinkProofError('Receive-only monitor channel was not verified')
         stream.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1048576)
         stream.setblocking(False)
@@ -288,6 +294,28 @@ class ArmedLinkProof:
                 return result
         except BaseException:
             self.revoke('identity_changed'); raise
+
+    async def _checkpoint_buffered_chunk(self, client, live_security):
+        """Check an unexecuted printable REPL fragment after full authorization.
+
+        The installer alone uses this between first and terminating chunks.
+        It repeats full identity/key I/O immediately before the only newline,
+        and after the reply. Queued link revocations still become durable and
+        are checked before every intermediate write.
+        """
+        if self._validated_security is None:
+            raise LinkProofError('No full authorization precedes this buffered chunk')
+        try:
+            arguments=dict(client_connection=client,profile_fingerprint=profile_fingerprint(self.profile),
+                key_fingerprint=self._snapshot.key_fingerprint,
+                connected=client.is_connected is True and live_security.get('connected') is True,
+                encrypted=live_security.get('encrypted'),mitm_protected=live_security.get('mitm_protected'),
+                bonded=live_security.get('bonded'))
+            async with self.monitor._lock:
+                self._drain_locked()
+                return self._proof.assert_usable(**arguments)
+        except BaseException:
+            self.revoke('external');raise
 
     def validate_security(self, live_security):
         """Structural info validation follows a freshly authorized RPC reply."""

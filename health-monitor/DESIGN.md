@@ -110,6 +110,15 @@ deadlocking an already locked sync operation. This mechanism calls no explicit
 Pair, changes no radio setting and never substitutes saved flags for the live
 encrypted, MITM-protected and bonded checks.
 
+That is the default `bonded` policy. A separate explicit `stored-ltk-v1` policy
+requires a receive-only HCI proof of fresh encryption with the exact authenticated
+NAS key instead of relying on the firmware peer-manager's bonded flag. It retains
+the actual flag, rejects new pairing and authorizes the watch API separately for
+each proved connection. Neither mode permits unauthenticated or unencrypted data.
+The alternative reader drops its temporary monitor-opening capability before
+private reads; proof failure never falls back to the default reader or relaxed
+security. See [the full policy](docs/bangle2.md#explicit-stored-key-proof-policy).
+
 Only code, generic documentation and synthetic fixtures belong here. All originals,
 parsed records, SQLite files, journals, backups, review reports and personal
 handover notes belong on the NAS. The storage guard checks the network filesystem

@@ -565,3 +565,20 @@ test("stored-key pairing lock preserves reviewed options and strict mode stays u
     assert.deepEqual(invalid.securityChanges, []);
   }
 });
+
+test("reauthorization cannot revive an old yielding ACK after a connection change", () => {
+  const bytes = "A".repeat(8192);
+  const w = watch(STORED_CFG, {...AUTH, bonded:false}, {initial:[[oldName, bytes]]});
+  w.api.authorizeStoredKey(PROOF_ID);
+  w.api.ack("old-ack", oldName, bytes.length, crc32(bytes));
+  assert.ok(w.timers.some(timer => timer.delay === 0));
+  w.radioHandlers.disconnect(); w.radioHandlers.connect(); w.clear();
+  w.api.authorizeStoredKey(PROOF_ID);
+  assert.equal(w.sent.length, 0, "Busy prior ACK prevents early reauthorization");
+  w.drain();
+  assert.equal(w.data.get(oldName), bytes);
+  assert.deepEqual(w.erased, []);
+  w.api.authorizeStoredKey(PROOF_ID);
+  assert.equal(w.last().kind, "link_authorized");
+  assert.equal(ack(w, oldName, bytes).status, "erased");
+});

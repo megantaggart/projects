@@ -20,7 +20,7 @@ class InstallerProofTests(unittest.IsolatedAsyncioTestCase):
     def make(self, *, proved=True, initial=True):
         events, writes = [], []
         client = SimpleNamespace()
-        state = {'ready': True, 'expected_client': client, 'after_write': lambda _part: None}
+        state = {'ready': True, 'key_current': True, 'expected_client': client, 'after_write': lambda _part: None}
         context = object.__new__(ArmedLinkProof)
         context.revoke = mock.Mock(side_effect=lambda _reason: state.update(ready=False))
 
@@ -28,10 +28,19 @@ class InstallerProofTests(unittest.IsolatedAsyncioTestCase):
             events.append('authorize')
             if actual_client is not state['expected_client'] or not state['ready']:
                 raise LinkProofError('Synthetic proof unavailable')
+            if not state['key_current']:
+                raise LinkProofError('Synthetic key changed')
             self.assertEqual(flags, FLAGS)
             return True
 
         context.authorize = mock.AsyncMock(side_effect=authorize)
+        async def checkpoint(actual_client, flags):
+            events.append('checkpoint')
+            if actual_client is not state['expected_client'] or not state['ready']:
+                raise LinkProofError('Synthetic proof unavailable')
+            self.assertEqual(flags,FLAGS)
+            return True
+        context._checkpoint_buffered_chunk=mock.AsyncMock(side_effect=checkpoint)
         uart = installer.UART(client, Path('synthetic-unused-directory'),
                               link_proof=context if proved else None,
                               live_security=FLAGS if proved and initial else None)
@@ -68,12 +77,26 @@ class InstallerProofTests(unittest.IsolatedAsyncioTestCase):
         uart, context, _, events, writes = self.make()
         self.assertEqual(await uart.ask('return 1;'), 'public-synthetic-result')
         self.assertGreater(len(writes), 1)
-        self.assertEqual(events, ['authorize', 'write'] * len(writes) + ['authorize'])
-        self.assertEqual(context.authorize.await_count, len(writes) + 1)
+        self.assertEqual(events, ['authorize','write']+['checkpoint','write']*(len(writes)-2)+['authorize','write','authorize'])
+        self.assertEqual(context.authorize.await_count, 3)
+        self.assertEqual(context._checkpoint_buffered_chunk.await_count,len(writes)-2)
         wire = b''.join(writes)
         self.assertIn(installer.STORED_KEY_SECURITY.encode(), wire)
         self.assertNotIn(b'!q.bonded', wire)
         self.assertTrue(all(call.args[0] is uart.client for call in context.authorize.await_args_list))
+        self.assertTrue(all(call.args[0] is uart.client for call in context._checkpoint_buffered_chunk.await_args_list))
+
+    async def test_controls_or_rekey_cannot_reach_the_executing_newline(self):
+        uart,context,state,_,writes=self.make()
+        for control in ('\n','\r','\t','\x03','\x10','\x1b','\x7f'):
+            with self.subTest(control=ord(control)),self.assertRaises(ValueError):
+                await uart.ask('return 1;'+control)
+        self.assertEqual(writes,[])
+        state['after_write']=lambda _part:state.update(key_current=False)
+        with self.assertRaises(LinkProofError):await uart.ask('return 1;')
+        self.assertGreater(len(writes),1)
+        self.assertFalse(any(part.endswith(b'\n') for part in writes))
+        self.assertEqual(context.authorize.await_count,2)
 
     async def test_missing_initial_metadata_and_unready_or_foreign_proof_block_all_writes(self):
         for case in ('missing_metadata', 'unready', 'foreign_client', 'removed_context'):

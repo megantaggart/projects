@@ -114,8 +114,12 @@ During connection establishment a temporary exact-watch agent answers that
 passkey, rejects other devices and unauthenticated association methods, then
 unregisters before UART data is accessed. The selected bond/cache is backed up
 and verified on NAS first. Installer, capture and sync serialize complete watch
-operations without resetting either radio; all live encrypted/MITM/bonded
-checks remain required. See [the installation procedure](docs/bangle2-install.md).
+operations without resetting either radio. The default policy requires all live
+encrypted/MITM/bonded checks. The explicitly reviewed `stored-ltk-v1` alternative
+requires independent proof that each fresh connection reused the exact authenticated
+NAS key, plus watch-side per-connection authorization; it preserves the actual
+reported bonded flag. See [the policy](docs/bangle2.md#explicit-stored-key-proof-policy)
+and [the installation procedure](docs/bangle2-install.md).
 
 Preparation for additional devices, the USB radio swap and a new strip-reader
 optical bench is in [docs/device-arrivals.md](docs/device-arrivals.md). These

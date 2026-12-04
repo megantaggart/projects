@@ -16,6 +16,7 @@ class StoredServiceTests(unittest.TestCase):
         self.assertIn('ReadOnlyPaths="/mnt/nas/synthetic/code"',text)
         self.assertIn('InaccessiblePaths=/tmp /var/tmp',text)
         self.assertEqual(service.UNIT_PATH,'/etc/systemd/system/health-monitor-bangle-stored-key.service')
+        with self.assertRaises(ValueError):service.render_service('/home/megan/synthetic/.venv/bin/python','synthetic-gateway','/mnt/code','/')
 
     def test_effective_permitted_inheritable_and_ambient_must_all_be_zero(self):
         good='Uid:\t1000\t1000\t1000\t1000\nNoNewPrivs:\t1\n'+''.join(name+':\t00000000\n' for name in ('CapEff','CapPrm','CapInh','CapAmb'))

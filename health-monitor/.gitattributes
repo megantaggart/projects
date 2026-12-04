@@ -1,0 +1,3 @@
+# Watch source approvals compare exact bytes; keep checkouts deterministic.
+devices/bangle2/*.js text eol=lf
+devices/bangle2/*.cjs text eol=lf
