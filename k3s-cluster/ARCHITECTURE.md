@@ -35,10 +35,11 @@ margin. Test reconnect and latency with this actual layout.
 
 Set application CPU and memory requests from measured use. Reserve enough spare
 capacity for the services expected to survive a host failure. The smaller hosts
-cannot absorb every workload that fits on the GPU machine. Currently a job that
-requires the sole accepted GPU can remain pending if that host is unavailable.
-The target is two GPU workers, a compatible alternate model endpoint and reserved
-survival capacity; planned hardware is not available capacity until commissioned.
+cannot absorb every workload that fits on a GPU machine. Both GPU workers have
+passed device-access checks; the second retains its desktop with OS/interactive
+CPU and RAM reservations. Hardware admission alone does not provide model
+failover. Compatible alternate model endpoints, VRAM headroom and reserved
+survival capacity still need workload-specific acceptance.
 
 Build portable application images for AMD64 and ARM64 where needed, or constrain
 each application to compatible nodes. Hardware-dependent workloads also need

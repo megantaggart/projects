@@ -44,7 +44,7 @@ successful run.
 | k3s-cp-02 | Full voting K3s server; ordinary application scheduling blocked | Kodi installed on the host |
 | k3s-cp-03 | Full voting K3s server; ordinary application scheduling blocked | Bluetooth health capture installed on the host |
 | k3s-gpu-01 | Application worker, including GPU workloads | Existing GPU workstation services remain until individually migrated |
-| k3s-gpu-02 | Joined GPU application worker; commissioning | Always-on desktop for VS Code, office apps and browsers; graphical login retained |
+| k3s-gpu-02 | Running GPU application worker | Always-on desktop for VS Code, office apps and browsers; graphical login retained |
 | k3s-worker-01 | Running application worker | First Dell, OptiPlex 9020 |
 | k3s-worker-02 | Running light application worker | Beelink M2; no AVX2, NAS, GPU or ingress eligibility |
 | Home Assistant mini PC | Deferred until its installation is identified | Existing Home Assistant |
@@ -76,7 +76,8 @@ while adding worker machines. See [K3s embedded etcd HA](https://docs.k3s.io/dat
 As of 5 December 2026, **K3s v1.37.2+k3s1 has seven joined nodes**:
 three full embedded-etcd/control-plane servers and four workers, including the
 new desktop GPU workstation. That workstation passed GPU device and pod network
-checks and remains cordoned pending permanent VPN bootstrap acceptance.
+checks, permanent VPN acceptance and a normal scheduler/DNS probe. Its temporary
+rollback is disabled and ordinary workload scheduling is enabled.
 The M2 passed root-disk health, headless reboot,
 GPS time, VPN-loss recovery and real pod DNS, cross-node HTTP and egress-policy
 checks before its commissioning hold was removed. Its capacity and no-AVX2 labels
@@ -99,7 +100,7 @@ See [its recovery guide](docs/qbittorrent-migration.md) for the exact acceptance
 and controlled recovery limits. Other retained applications remain in Docker
 until their individual migrations pass acceptance.
 
-The original six hosts passed required Double VPN acceptance with direct LAN access,
+All seven hosts passed required Double VPN acceptance with direct LAN access,
 restricted direct APT updates and no ordinary Internet fallback. Replicated
 monitoring and the operational wall are live. A genuine morning weigh-in was
 verified in the NAS database on 4 December. A later collector startup fault
@@ -130,9 +131,9 @@ on NAS. Synthetic checks cover rendered deployments, ownership fencing, backup
 and restore guards, network policy and monitoring. Separate health and
 browser-script tests cover the dashboard and alarm wall.
 
-The pinned NVIDIA device plugin advertises one GPU, and a Kubernetes pod passed
-an NVIDIA device-access test. Existing Docker GPU workloads remain outside K3s
-resource accounting until migrated. All six hosts prefer GPS time with internet
+Both GPU workers advertise NVIDIA resources and passed Kubernetes device-access
+tests. Existing Docker GPU workloads remain outside K3s resource accounting
+until migrated. All seven hosts are configured to prefer GPS time with internet
 fallback; see [time policy](TIME.md).
 
 Both Pis have 2 GB RAM and boot from microSD. Measured initial control-plane/Kodi

@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "status": "seven_nodes_joined_k3s_v1.37.2+k3s1; gpu02_commissioning",
+  "status": "seven_nodes_accepted_k3s_v1.37.2+k3s1",
   "machines": [
     {"name": "k3s-cp-01", "hardware_role": "repurposed_mini_pc", "cluster_role": "server", "voter": true, "ordinary_applications": true},
     {"name": "k3s-cp-02", "hardware_role": "pi5_kodi", "cluster_role": "server", "voter": true, "ordinary_applications": false, "local_service": "Kodi"},
     {"name": "k3s-cp-03", "hardware_role": "pi5_bluetooth", "cluster_role": "server", "voter": true, "ordinary_applications": false, "local_service": "Bluetooth capture"},
     {"name": "k3s-gpu-01", "hardware_role": "gpu_workstation", "cluster_role": "worker", "voter": false, "ordinary_applications": true},
-    {"name": "k3s-gpu-02", "hardware_role": "gpu_workstation_desktop", "cluster_role": "worker", "voter": false, "ordinary_applications": false, "desktop": true, "system_reserved_memory": "8Gi", "system_reserved_cpu": "2", "status": "commissioning"},
+    {"name": "k3s-gpu-02", "hardware_role": "gpu_workstation_desktop", "cluster_role": "worker", "voter": false, "ordinary_applications": true, "desktop": true, "system_reserved_memory": "8Gi", "system_reserved_cpu": "2", "status": "accepted"},
     {"name": "k3s-worker-01", "hardware_role": "dell_9020", "cluster_role": "worker", "voter": false, "ordinary_applications": true},
     {"name": "k3s-worker-02", "hardware_role": "beelink_m2", "cluster_role": "worker", "voter": false, "ordinary_applications": true}
   ]
