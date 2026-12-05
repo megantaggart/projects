@@ -15,6 +15,14 @@ them. The main unresolved integration work is private background phone delivery,
 the proactive feed, durable jobs/approvals, portable data exports and safe storage
 recovery. No candidate below removes the need for those service contracts.
 
+The home chat's scope is now explicit: household use, file/repository lookups,
+machine/folder diagnostics, media continuation and predefined light maintenance.
+The owner performs coding and large/complex changes in VS Code, usually using
+an online model with local inference as an outage fallback. Evaluate small tool
+adapters and Markdown handovers before adding a broad autonomous coding runtime
+to the home assistant. Private handover evidence remains in protected local
+project storage and is not automatically sent to an external model.
+
 The suggested evaluation options are alternatives, not a list to install:
 
 | Option | Composition | Main trade-off |
@@ -237,6 +245,10 @@ This is an evaluation checklist, not permission for disruptive production drills
   acknowledgement. Show the full event in the same phone/PC chat context.
 - Prove new work asks first, grants are scoped/revocable, duplicate messages do
   not duplicate physical actions, and preferences cannot confer authority.
+- Exercise file/repository lookup, current machine metrics, bounded folder-size
+  diagnostics, audiobook resume and a registered service operation with synthetic
+  data. Check ambiguity questions, fresh/source-labelled results and a portable
+  Markdown handover for a problem outside the home chat's light-task scope.
 - Restart an isolated evaluation worker during a job and during an approval
   pause. Check accurate state, safe continuation/cancellation and no duplicate
   external action; reconnecting a client is only the first recovery test.

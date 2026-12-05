@@ -50,6 +50,8 @@ current work is the IT infrastructure and AI.
 - Keep a general feed and support owner-created chats in a project/topic hierarchy.
 - Ask before new proactive actions outside agreed recovery; future automatic
   actions require an explicit owner grant for the particular operation/scope.
+- Home chat handles household use, scoped lookups, diagnostics and light
+  maintenance. Coding and large/complex changes are owner-led in VS Code.
 - Storage grows over time: stable logical datasets and configurable placement
   must accommodate additional drives/hosts without application redesign.
 - Use a fixed owner-configured set of local models that the owner can change.
@@ -584,11 +586,32 @@ the existing operational alarm feeds and metrics.
 
 ### Representative owner requests
 
+The home chat is one general interface to existing capabilities, not the main
+coding workspace. It can inspect a named file/project, check repository commits,
+read machine/service metrics, investigate a named folder's space use and invoke
+approved restart/pause/backup operations when requested. A clear owner request
+authorises the bounded operation; repeated confirmation is not required for
+ordinary lookups, playback or an already-approved maintenance operation.
+
+If information or intent is missing, ask a focused question and retain task
+context while waiting. Routine retry/recovery follows existing policy. A task
+that needs broader access, a different goal or substantial configuration/code
+work must return to the owner rather than silently expand. The owner may ask
+for a trivial scoped fix through chat; large or complicated work belongs in
+VS Code at the workstation. Useful independent tasks need not wait for the
+blocked one.
+
 | Request | Responsible capability | Result and unavailable behaviour |
 | --- | --- | --- |
 | What oil is left; how much can I order now? | Read-only resource/inventory adapter | Return litres, reading time/quality and calculated fill headroom from configured usable tank capacity and allowance. Unknown/stale quantity or capacity is explicit; do not invent a precise order quantity. This is a future adapter contract, not tank hardware work now. |
 | Turn all lights on | Scoped Home Assistant lighting adapter | Use the configured all-lights group and report accepted/confirmed/partial/failed accurately. Routine owner commands need no repeated confirmation. HA failure does not prevent unrelated chat or knowledge queries. |
 | Play BBC Radio 2 in the kitchen | Media/source and output adapter | Resolve the station and configured kitchen player, start playback and report actual player status. Live streaming needs a working source/uplink. A configured broadcast receiver could later be another source; do not substitute an old recording while claiming live radio. |
+| Continue my audiobook in the bedroom | Media/library and output adapter | Resolve the owner's book, saved position and bedroom player; resume and confirm actual playback. Ask which book or destination when ambiguous. |
+| Find something in this file/project | Scoped file/knowledge adapter | Search the nominated permitted source, return the relevant text and source location; preserve access rules and distinguish unavailable from no match. |
+| What is the latest commit in this repository? | Read-only Git/repository adapter | Identify repository and branch, show commit/time and local/upstream source. Report last fetch/freshness; do not call a stale mirror current upstream state. |
+| Is this machine overloaded? | Metrics and bounded diagnostic adapter | Inspect CPU, memory, storage pressure and relevant recent history; show the time/source and distinguish sustained load, a transient spike and missing evidence. |
+| What uses the space in this folder? | Scoped filesystem diagnostic adapter | Return largest files/subdirectories and measured totals for the named permitted path. Keep scans bounded, show partial/stale results and use safe filesystem boundaries; do not turn a folder query into an unrestricted whole-NAS crawl. |
+| Restart this service | Registered maintenance operation | Resolve the service, check dependencies/ownership and execute the requested scoped restart; verify recovery and report failed or uncertain status accurately. |
 
 The assistant chooses among these small capabilities. Tank arithmetic belongs
 in the resource service; light grouping belongs in HA; station/player selection
@@ -619,6 +642,23 @@ Explicit direct requests already authorise the requested work within their scope
 do not convert routine requested light/media operations into repeated approval
 prompts. Larger bug investigations may use the owner's optional external LLM
 workflow with the established data/privacy boundary.
+
+### VS Code handover
+
+When a problem needs substantial investigation/redesign, or the owner asks for
+a handover, prepare a Markdown report linked from the relevant chat/project.
+Include the requested outcome, symptom, observation times/sources, affected
+component/repository/branch, bounded diagnostics already gathered, actions tried
+and their results, remaining uncertainty and suggested next checks. Clearly
+separate measured facts from possible causes. Do not create a speculative fix
+or claim a diagnosis that has not been established.
+
+Keep the report in the project's protected local storage, with a stable reference
+the owner can open in VS Code. Detailed live evidence belongs on protected NAS
+or approved guarded USB recovery storage, not in this public repository. Link
+private evidence locally rather than embedding credentials or private payloads.
+The report is a portable handover, not an instruction to upload its contents
+to an online model or grant that model broad system access.
 
 ### Control action contract
 
@@ -849,6 +889,13 @@ dependencies, model weights, embeddings, voices and drivers needed for agreed
 rebuilds. Verify integrity, licensing and actual offline builds; do not promise
 a complete copy of every public package repository.
 
+The owner normally performs coding, service redesign and larger changes in
+VS Code at the workstation, usually with an online model and a local model as
+an Internet-outage fallback. The household chat can provide a scoped lookup,
+trivial owner-requested operation or Markdown diagnostic handover; it is not
+required to reproduce a full coding environment in its interface. Local model
+serving can be shared with VS Code through a separately scoped endpoint.
+
 Coding jobs use scoped checkouts and environments, suitable checks and rollback.
 Project permissions do not imply cluster-admin or access to other projects/keys.
 Private code and records are never automatically sent to cloud coding/inference
@@ -968,6 +1015,8 @@ disruptive outage drills or an unreviewed migration.
 | Camera/critical alarm occurs | Correct severity/destination, PiP or explicit fallback, bounded audio interruption and delivery/acknowledgement status |
 | Model or notification output is down | Critical notification path remains independent; missing output and escalation are visible |
 | Rich response type is unavailable | Useful text/source fallback without losing important facts or permissions |
+| A requested lookup or diagnostic is ambiguous/blocked | Focused owner question, retained context, accurate partial results and no silent expansion of scope |
+| A fault needs substantial development work | Portable protected Markdown handover opens from the project in VS Code; sensitive evidence/keys are not exported |
 | Project paused/resumed | No unwanted work/alarms; approved data/settings preserved |
 | Internet returns after weeks | Local work retained; controlled sync/update and accurate freshness |
 | Client closes during a background task | Work/progress persists; reconnection and completion notification are accurate |
