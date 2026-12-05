@@ -13,7 +13,7 @@ def main():
     assert os.geteuid() == 0
     settings = json.load(sys.stdin)
     worker, client = settings['worker'], settings['client_node']
-    assert re.fullmatch(r'k3s-worker-[0-9]{2}', worker) and worker != client
+    assert re.fullmatch(r'k3s-(?:worker|gpu)-[0-9]{2}', worker) and worker != client
     helper = {'__name__': 'pinned_acceptance_receipt'}
     exec(settings['nas_helper'], helper)
     fd = helper['open_destination']('/mnt/nas/Health/health-monitor',
@@ -84,7 +84,7 @@ def main():
             removed = kubectl('delete', 'namespace', namespace, '--wait=true', '--timeout=45s', timeout=60, check=False)
             summary['synthetic_namespace_removed'] = removed.returncode == 0
         report['summary'] = summary
-        helper['atomic_write'](fd, 'm2-pod-network-acceptance.json', [json.dumps(report, indent=2).encode()])
+        helper['atomic_write'](fd, worker+'-pod-network-acceptance.json', [json.dumps(report, indent=2).encode()])
         os.close(fd)
     print(json.dumps(summary))
 

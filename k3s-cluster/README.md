@@ -44,6 +44,7 @@ successful run.
 | k3s-cp-02 | Full voting K3s server; ordinary application scheduling blocked | Kodi installed on the host |
 | k3s-cp-03 | Full voting K3s server; ordinary application scheduling blocked | Bluetooth health capture installed on the host |
 | k3s-gpu-01 | Application worker, including GPU workloads | Existing GPU workstation services remain until individually migrated |
+| k3s-gpu-02 | Joined GPU application worker; commissioning | Always-on desktop for VS Code, office apps and browsers; graphical login retained |
 | k3s-worker-01 | Running application worker | First Dell, OptiPlex 9020 |
 | k3s-worker-02 | Running light application worker | Beelink M2; no AVX2, NAS, GPU or ingress eligibility |
 | Home Assistant mini PC | Deferred until its installation is identified | Existing Home Assistant |
@@ -55,6 +56,13 @@ on the Pis with an explicit taint and application placement rules. Host services
 such as Kodi and Bluetooth capture run independently of pod scheduling.
 
 These are fresh provisioning names, recorded in [machine-names.json](machine-names.json).
+
+GPU workstation preparation supports `keep_desktop: true`; headless preparation
+remains the default for other workers. The second GPU workstation reserves
+8 GiB RAM and two logical CPUs for the OS and interactive use, plus a small
+separate kubelet allowance. These reservations reduce Kubernetes allocatable
+capacity; they do not pin desktop processes to particular CPUs. Sleep is blocked,
+graphical login stays active, and APT-triggered automatic reboots remain disabled.
 Existing PCs receive their new names during their controlled migration; current
 service addresses keep working until their replacements and DNS changes pass
 acceptance. The Pi images use the new names from first boot.
@@ -65,16 +73,18 @@ while adding worker machines. See [K3s embedded etcd HA](https://docs.k3s.io/dat
 
 ## Current position
 
-As of 4 December 2026, **K3s v1.37.2+k3s1 is running on six Ready nodes**:
-three full embedded-etcd/control-plane servers, the Dell and GPU workers, and
-the Beelink M2 light worker. The M2 passed root-disk health, headless reboot,
+As of 5 December 2026, **K3s v1.37.2+k3s1 has seven joined nodes**:
+three full embedded-etcd/control-plane servers and four workers, including the
+new desktop GPU workstation. That workstation passed GPU device and pod network
+checks and remains cordoned pending permanent VPN bootstrap acceptance.
+The M2 passed root-disk health, headless reboot,
 GPS time, VPN-loss recovery and real pod DNS, cross-node HTTP and egress-policy
 checks before its commissioning hold was removed. Its capacity and no-AVX2 labels
 are persistent; it has no NAS, GPU or LAN-ingress eligibility. Existing
 NAS-dependent applications keep their explicit placement restrictions.
-Both availability observers expect the six-node roster with the original three
-voters. Both Prometheus instances have verified a healthy scrape of the M2's
-operational exporter; the Kodi observer retains its read-only NAS boundary.
+Both availability observers expect the seven-node roster with the original three
+voters. Both Prometheus instances have verified healthy scrapes of the M2 and
+new GPU workstation; the Kodi observer retains its read-only NAS boundary.
 The read-only health dashboard,
 Audiobookshelf and downloader now run in K3s. Audiobookshelf has passed a
 controlled stopped-owner restore on the other NAS-capable host; it has one
@@ -89,7 +99,7 @@ See [its recovery guide](docs/qbittorrent-migration.md) for the exact acceptance
 and controlled recovery limits. Other retained applications remain in Docker
 until their individual migrations pass acceptance.
 
-All six hosts have passed required Double VPN acceptance with direct LAN access,
+The original six hosts passed required Double VPN acceptance with direct LAN access,
 restricted direct APT updates and no ordinary Internet fallback. Replicated
 monitoring and the operational wall are live. A genuine morning weigh-in was
 verified in the NAS database on 4 December. A later collector startup fault

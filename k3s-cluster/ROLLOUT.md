@@ -147,6 +147,17 @@ does not override the request to finish the new platform design first.
 
 ## Existing operational position and follow-ups
 
+The second GPU workstation has joined as an additional worker with its desktop
+retained. It reserves 8 GiB RAM and two logical CPUs for the OS and interactive
+apps, with a separate small kubelet reservation. GPU device access, pod DNS,
+cross-node service access and network-policy denial/recovery passed. Required
+Double VPN passed a loss/reconnect check while LAN and direct system updates
+remained available. Its temporary VPN bootstrap rollback is still armed, so the
+worker remains cordoned pending permanent acceptance. No voter role changed.
+Both availability rosters include it, and both Prometheus instances confirmed
+healthy scrapes of its operational exporter. Its desktop stays active; a physical
+reboot/desktop interaction check remains separate from these live service tests.
+
 The lightweight Wi-Fi radar collector now runs as one K3s replica, with its
 device directory mounted from NAS on two eligible application hosts. Live
 capture, daily database publication, cross-host lock exclusion and a controlled
@@ -156,12 +167,13 @@ integration is still pending. Physical host loss and NAS-outage recovery remain
 separate drills. Private profiles, rendered manifests and acceptance evidence
 stay on NAS.
 
-The six-node cluster is running with three full voters and three workers. Quorum,
+The cluster now has three full voters and four workers, with the newest GPU
+worker still in commissioning. Quorum,
 worker replacement, GPU access, NAS backup and isolated restore checks have passed.
 The Kodi maintenance reboot guard is installed and deferred correctly during
 playback. GPS-preferred time with internet fallback is configured on all nodes.
 
-Required Double VPN is accepted on all six hosts. The M2 is accepted for light
+Required Double VPN is accepted on the original six hosts. The M2 is accepted for light
 workloads after its hardware, reboot and pod-network checks; its private
 commissioning records remain on NAS. The read-only health dashboard
 now runs with two replicas and its original URL uses a protected direct relay;

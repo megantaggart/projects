@@ -29,6 +29,11 @@ class EnrollmentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             module.enroll({**self.config, 'expected_voters': []}, 'k3s-worker-02')
 
+    def test_gpu_workstation_joins_roster_without_becoming_voter(self):
+        result=module.enroll(self.config,'k3s-gpu-02')
+        self.assertIn('k3s-gpu-02',result['expected_nodes'])
+        self.assertEqual(result['expected_voters'],self.config['expected_voters'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,4 +1,4 @@
-"""Prepare an inspected fresh worker headlessly; private receipt goes to NAS.
+"""Prepare an inspected fresh worker; private receipt goes to NAS.
 
 No disks are erased and no cluster or other host is rebooted. The caller supplies
 the reviewed daily-update helper as code on stdin and archives the full result.
@@ -10,6 +10,17 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+
+
+def configure_display(run, keep_desktop=False):
+    if type(keep_desktop)is not bool:
+        raise ValueError('Desktop preference must be explicit boolean')
+    if keep_desktop:
+        return
+    run(['systemctl', 'set-default', 'multi-user.target'])
+    for unit in ('gdm3.service', 'lightdm.service', 'sddm.service'):
+        if run(['systemctl', 'show', unit, '-p', 'LoadState', '--value'], check=False).stdout.strip() == 'loaded':
+            run(['systemctl', 'disable', '--now', unit])
 
 
 def main():
@@ -34,10 +45,7 @@ def main():
         for name in ('/etc/apt/sources.list', '/etc/apt/apt.conf.d/50unattended-upgrades'):
             path = Path(name)
             record['previous'][name] = path.read_text() if path.exists() else None
-        run(['systemctl', 'set-default', 'multi-user.target'])
-        for unit in ('gdm3.service', 'lightdm.service', 'sddm.service'):
-            if run(['systemctl', 'show', unit, '-p', 'LoadState', '--value'], check=False).stdout.strip() == 'loaded':
-                run(['systemctl', 'disable', '--now', unit])
+        configure_display(run,payload.get('keep_desktop',False))
         run(['systemctl', 'mask', 'sleep.target', 'suspend.target', 'hibernate.target',
              'hybrid-sleep.target', 'suspend-then-hibernate.target'])
         network = run(['nmcli', '-t', '-f', 'UUID,TYPE', 'connection', 'show'], check=False)
@@ -63,7 +71,8 @@ def main():
         finally:
             sys.stdout = previous_stdout
         assert code == 0
-        record.update(status='headless_updates_prepared', disks_untouched=True,
+        record.update(status='desktop_updates_prepared'if payload.get('keep_desktop',False)else'headless_updates_prepared',
+                      desktop_preserved=payload.get('keep_desktop',False),disks_untouched=True,
                       network_connections_not_bounced=True, automatic_reboots=False)
     except Exception as error:
         record.update(status='worker_preparation_failed', error_type=type(error).__name__)

@@ -17,7 +17,7 @@ import uuid
 
 
 def enroll(configuration, worker):
-    if not re.fullmatch(r'k3s-worker-[0-9]{2}', worker):
+    if not re.fullmatch(r'k3s-(?:worker|gpu)-[0-9]{2}', worker):
         raise ValueError('Expected a planned worker name')
     result = copy.deepcopy(configuration)
     nodes, voters = result.get('expected_nodes'), result.get('expected_voters')

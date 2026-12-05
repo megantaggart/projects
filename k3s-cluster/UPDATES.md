@@ -19,6 +19,7 @@ The explicit schedule uses Europe/London time, with up to five minutes of jitter
 | k3s-worker-01 | 05:00 | 05:10 |
 | Agent/GPU host | 06:00 | 06:10 |
 | k3s-worker-02 | 07:00 | 07:10 |
+| k3s-gpu-02 desktop worker | 09:00 | 09:10 |
 
 Timers are persistent, so a missed run is caught up after boot. Catch-up runs can
 overlap across hosts: a staggered schedule is not a cluster-wide maintenance lock.
