@@ -75,6 +75,29 @@ instance with safe recovery under the agreed few-minute target.
 [Privacy and Android delivery](https://docs.ntfy.sh/faq/),
 [server configuration](https://docs.ntfy.sh/config/).
 
+ntfy supports a click URL that can open the private chat/event page. Creating
+the corresponding conversational context is integration work: sending a push
+alone does not make the assistant aware of its underlying event.
+[Click actions](https://docs.ntfy.sh/publish/#click-action).
+
+**Gotify: alternative notification companion.** Its self-hosted server exposes
+a REST publish API and WebSocket subscriptions, with an Android notification
+client. Compare it with ntfy only if it better satisfies actual delivery needs;
+there is no requirement to run both.
+[Gotify](https://gotify.net/).
+
+**Bangle.js 2: phone-forwarded watch output.** Espruino documents Gadgetbridge
+notifications without a proprietary web service, using the current Android
+Integration watch app. Evaluate forwarding the selected ntfy/Gotify Android
+notifications to the watch, with title/body and vibration. The watch is connected
+to the phone by Bluetooth; it does not need Tailscale or an AI client. Test the
+specific notification app end to end before marking support accepted. Normal
+notification forwarding does not require enabling watch Internet access or
+Android intent controls. A watch dismissal must not implicitly clear a system
+alarm.
+[Gadgetbridge setup and protocol](https://www.espruino.com/Gadgetbridge),
+[device support](https://gadgetbridge.org/gadgets/wearables/banglejs/).
+
 **Matrix with FluffyChat: messenger alternative.** FluffyChat provides mobile/web
 Matrix chat, and UnifiedPush lists its Android support. A private homeserver and
 private push path could supply messaging without public federation. That is a
@@ -182,6 +205,9 @@ This is an evaluation checklist, not permission for disruptive production drills
   critical alarms must follow their separate agreed interruption policy.
 - With the phone locked and chat closed, prove private background delivery and
   correct conversation links, using no public push/AI service for private content.
+- Forward the selected Android notification to the Bangle.js watch; verify short
+  text/vibration, quiet rules, Bluetooth reconnect and no unintended alarm
+  acknowledgement. Show the full event in the same phone/PC chat context.
 - Prove new work asks first, grants are scoped/revocable, duplicate messages do
   not duplicate physical actions, and preferences cannot confer authority.
 - Restart an isolated evaluation worker during a job and during an approval
@@ -204,7 +230,9 @@ more than one. Choose one frontend and at most one additional assistant runtime.
 Use configuration and existing integrations first, then small adapters/plugins,
 then upstreamable changes; maintain a fork only for a demonstrated gap.
 
-The next useful decision is whether a rich chat app plus a private notification
-companion is acceptable, or whether a single messenger app is an essential
-requirement. That determines whether to investigate A/B or C first. It does not
-yet choose implementation order for the whole platform.
+The owner has now confirmed that a separate notification app is acceptable,
+provided notifications appear and can lead into discussion in the same home
+chat service. The phone and PC should share conversations/history with a
+screen-appropriate layout. Include Bangle.js watch forwarding as an additional
+output. This favours investigating A/B first; a single messenger is optional.
+Frontend/runtime selection and implementation order remain open.

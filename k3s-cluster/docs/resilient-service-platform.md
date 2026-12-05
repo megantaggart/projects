@@ -273,6 +273,21 @@ uses the same account, history and service interfaces. Support text, microphone
 input, optional spoken replies, cards, charts, attachments, links and incoming
 notifications. Client/app/protocol selection follows the use-case review.
 
+The owner accepts a separate notification app. Use the same responsive chat,
+account, conversations and history on phone and PC, adapting layout to the
+screen. Notification delivery may be a separate local service/client, provided
+the notice links to the relevant chat/event so the owner can discuss it with
+its context intact. No external chat or public push provider is required.
+
+Include the owner's Bangle.js 2 as a notification output. Assess forwarding
+selected Android notifications through Gadgetbridge over Bluetooth, with a short
+title/body and vibration where supported. Full content and discussion stay in
+the phone/browser chat. Phone/watch connectivity, background delivery, reconnect,
+duplicate handling and quiet rules need practical testing. The watch is an
+additional phone-dependent output, not an independent alarm delivery path.
+Reading/dismissing a watch notification does not acknowledge the underlying
+alarm or authorise an action. Watch replies/actions would need separate design.
+
 The service retains messages and background job state independently of client
 connections. Reopening a client retrieves progress, completed work, source links
 and unread notices. Message delivery, read status, action completion and alarm
@@ -290,6 +305,10 @@ actual phone. Do not assume a generic website or every messaging client provides
 reliable background delivery with the required rich content and privacy.
 No sensitive payloads use a public push relay or external chat backend. Any local
 device caching follows the data-class and retention policy.
+
+Keep the event and its discussion context durably in the home service; a phone
+notification cache must not be their only record. Use stable event/conversation
+references and authenticated deep links, without embedding credentials in URLs.
 
 The interface has a general assistant feed and owner-created conversations.
 Support a hierarchy of topics/projects and chats, with a simple top-level chat
