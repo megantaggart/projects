@@ -177,6 +177,19 @@ def _readonly_data_root(configured: str) -> Path:
     return root
 
 
+def _writable_data_root(configured: str) -> Path:
+    """Allow a collector to mount only its own existing NAS subtree."""
+    candidate = Path(configured)
+    if (not configured.strip() or not candidate.is_absolute() or '..' in candidate.parts
+            or str(candidate) != configured):
+        raise StorageError('Scoped writable data root must be an absolute normalized NAS path.')
+    root = _resolve(candidate, strict=True)
+    if root != candidate or not root.is_dir():
+        raise StorageError('Scoped writable data root must be an existing nonsymlink directory.')
+    _require_network(root)
+    return root
+
+
 def nas_root() -> Path:
     """Return the existing, resolved NAS Health root, or raise StorageError.
 
@@ -205,13 +218,19 @@ def nas_root() -> Path:
 
 
 def data_root() -> Path:
-    """Return the normal project subtree or an explicitly scoped read-only mount.
+    """Return the normal project subtree or an explicitly scoped NAS mount.
 
     HEALTHDB_READONLY_DATA_ROOT permits a dashboard to mount only the project
     directory. It must already be a nonsymlink network filesystem mounted
-    read-only; it does not change nas_root() or grant archive/source access.
+    read-only. HEALTHDB_WRITABLE_DATA_ROOT confines a collector to its own
+    existing NAS subtree, including input sources; neither permits local fallback.
     """
     readonly = os.environ.get("HEALTHDB_READONLY_DATA_ROOT")
+    writable = os.environ.get("HEALTHDB_WRITABLE_DATA_ROOT")
+    if readonly is not None and writable is not None:
+        raise StorageError('Choose exactly one scoped NAS data mode.')
+    if writable is not None:
+        return _writable_data_root(writable)
     if readonly is not None:
         # A read-only dashboard can mount only the current project's subtree.
         # It does not need or gain access to the parent Health/archive tree.
@@ -257,7 +276,7 @@ def require_nas_source(path: str | os.PathLike[str]) -> Path:
     candidate = Path(path)
     if ".." in candidate.parts:
         raise StorageError("Parent traversal is not allowed in NAS source paths.")
-    root = nas_root()
+    root = data_root() if os.environ.get('HEALTHDB_WRITABLE_DATA_ROOT') is not None else nas_root()
     resolved = _resolve(candidate)
     if not resolved.is_relative_to(root):
         raise StorageError("Source paths must be inside the NAS Health root.")

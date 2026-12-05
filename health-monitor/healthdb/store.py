@@ -155,7 +155,7 @@ def _migrate_v1(connection):
         raise ValueError("Database foreign-key check failed after provenance migration")
 
 
-def _save_snapshot(path, payload):
+def _save_snapshot(path, payload, before_publish=None):
     path = require_nas_path(path)
     temporary = require_nas_path(path.with_name(path.name + ".pending-" + uuid4().hex))
     try:
@@ -163,6 +163,9 @@ def _save_snapshot(path, payload):
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
+        if before_publish is not None:
+            if before_publish() is False:
+                raise ValueError('Snapshot ownership guard rejected publication.')
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
@@ -177,6 +180,7 @@ class _NasConnection(sqlite3.Connection):
     closed = False
     committed_snapshot = None
     snapshot_failed = False
+    before_publish = None
 
     def commit(self):
         if self.snapshot_failed:
@@ -185,7 +189,10 @@ class _NasConnection(sqlite3.Connection):
         if self.snapshot_path is not None:
             try:
                 payload = self.serialize()
-                _save_snapshot(self.snapshot_path, payload)
+                if self.before_publish is None:
+                    _save_snapshot(self.snapshot_path, payload)
+                else:
+                    _save_snapshot(self.snapshot_path, payload, self.before_publish)
             except BaseException:
                 # RAM commit has completed; rollback alone cannot undo it.
                 # Restore the last durable version before allowing another import.
@@ -231,7 +238,9 @@ class _NasConnection(sqlite3.Connection):
                     self.lease_path.rmdir()
 
 
-def connect(path: Path):
+def connect(path: Path, *, before_publish=None):
+    if before_publish is not None and not callable(before_publish):
+        raise ValueError('Snapshot ownership guard must be callable.')
     path = require_nas_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     lease = require_nas_path(path.with_name(path.name + ".writer-lock"))
@@ -244,6 +253,7 @@ def connect(path: Path):
         token = uuid4().hex
         (lease / "owner.json").write_text(encode({"token": token, "pid": os.getpid(), "started_at": now()}), encoding="utf-8")
         connection = sqlite3.connect(":memory:", factory=_NasConnection)
+        connection.before_publish = before_publish
         connection.lease_path, connection.lease_token = lease, token
         if path.exists() and path.stat().st_size:
             connection.committed_snapshot = path.read_bytes()

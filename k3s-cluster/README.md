@@ -1,5 +1,12 @@
 # Home K3s cluster
 
+The lightweight radar collector is rendered by
+`tools/render_radar_collector.py`. It runs one replica on verified NAS-capable
+application hosts, with only its device directory mounted. The deployer creates
+its Lease once and preserves existing ownership on later applies. Confirm
+cross-host NAS locking before enabling automatic takeover; a single Deployment
+replica alone does not fence a partitioned previous writer.
+
 Build a home cluster that keeps shared services available when one machine is
 lost, then migrate existing services in small, tested steps.
 

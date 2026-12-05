@@ -38,6 +38,36 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(storage.nas_root(), self.root)
         self.network.assert_called_with(self.root)
 
+    def test_writable_collector_mount_confines_inputs_and_outputs_to_device_subtree(self):
+        device = self.root / 'synthetic-radar'
+        device.mkdir()
+        with mock.patch.dict(os.environ, {'HEALTHDB_WRITABLE_DATA_ROOT':str(device)}):
+            self.assertEqual(storage.data_root(), device)
+            self.assertEqual(storage.require_nas_path(device/'raw'/'sample.jsonl'), device/'raw'/'sample.jsonl')
+            self.assertEqual(storage.require_nas_source(device/'raw'/'sample.jsonl'), device/'raw'/'sample.jsonl')
+            for path in (self.root/'Archive'/'outside.json', self.data/'other.sqlite3'):
+                with self.assertRaises(storage.StorageError):storage.require_nas_path(path)
+                with self.assertRaises(storage.StorageError):storage.require_nas_source(path)
+            with mock.patch.dict(os.environ, {'HEALTHDB_READONLY_DATA_ROOT':str(device)}):
+                with self.assertRaises(storage.StorageError):storage.data_root()
+
+    def test_writable_collector_mount_rejects_missing_local_or_redirected_roots(self):
+        for root in ('', 'relative-device', str(self.root/'missing')):
+            with self.subTest(root=root),mock.patch.dict(os.environ, {'HEALTHDB_WRITABLE_DATA_ROOT':root}):
+                with self.assertRaises(storage.StorageError):storage.data_root()
+        device=self.root/'synthetic-radar';device.mkdir()
+        with mock.patch.dict(os.environ, {'HEALTHDB_WRITABLE_DATA_ROOT':str(device)}):
+            self.network.return_value=False
+            with self.assertRaises(storage.StorageError):storage.data_root()
+            self.network.return_value=True
+            nested=device/'local-mount'/'sample.jsonl'
+            self.network.side_effect=lambda path:path!=nested
+            with self.assertRaises(storage.StorageError):storage.require_nas_path(nested)
+            self.network.side_effect=None
+        redirect=self.root/'redirect';self._symlink(redirect,device,directory=True)
+        with mock.patch.dict(os.environ, {'HEALTHDB_WRITABLE_DATA_ROOT':str(redirect)}):
+            with self.assertRaises(storage.StorageError):storage.data_root()
+
     def test_offline_failure_never_creates_root_or_falls_back(self):
         missing = self.directory / "offline-nas" / "Health"
         with mock.patch.dict(os.environ, {"HEALTHDB_NAS_ROOT": str(missing)}):

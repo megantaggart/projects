@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN pip install --no-cache-dir aioesphomeapi==46.25.1
+COPY healthdb /app/healthdb
+USER 1000:1000
+CMD ["sh", "-c", "ulimit -c 0 && exec python -B -m healthdb.radar_runtime >/dev/null 2>&1"]

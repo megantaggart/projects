@@ -138,6 +138,30 @@ class NASStorageSnapshotTests(unittest.TestCase):
         with closing(store.connect(fresh_database)) as writer:
             self.assertEqual(self.source_bytes(writer), [])
 
+    def test_ownership_loss_after_fsync_cannot_publish_or_leak_pending_rows(self):
+        committed=self.insert_source('committed');self.connection.commit()
+        before=self.database.read_bytes()
+        self.insert_source('fenced-before-publish')
+        def fence():
+            self.assertTrue(list(self.root.glob('health.sqlite3.pending-*')))
+            self.assertEqual(self.database.read_bytes(),before)
+            raise RuntimeError('synthetic ownership lost')
+        self.connection.before_publish=fence
+        with self.assertRaisesRegex(RuntimeError,'ownership lost'):self.connection.commit()
+        self.assertEqual(self.database.read_bytes(),before)
+        self.assertEqual(self.source_bytes(self.connection),[committed])
+        self.assertFalse(list(self.root.glob('health.sqlite3.pending-*')))
+        self.connection.before_publish=None
+        later=self.insert_source('new-owner-verified');self.connection.commit()
+        self.assertEqual(self.saved_source_bytes(),[committed,later])
+
+    def test_initial_schema_publication_is_also_fenced(self):
+        target=self.root/'new-day.sqlite3'
+        with self.assertRaises(RuntimeError):
+            store.connect(target,before_publish=mock.Mock(side_effect=RuntimeError('synthetic ownership lost')))
+        self.assertFalse(target.exists())
+        self.assertFalse(target.with_name(target.name+'.writer-lock').exists())
+
     def test_backup_copies_only_the_exact_committed_snapshot(self):
         committed = self.insert_source("committed")
         self.connection.commit()

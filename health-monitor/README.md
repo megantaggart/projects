@@ -1,5 +1,22 @@
 # Health Monitor
 
+The MR60BHA2 Wi-Fi collector uses the sensor's existing ESPHome API firmware.
+One small K3s Deployment subscribes to its bound entities and writes to a
+device-scoped NAS mount. It needs no incoming endpoint, firmware build or NFS
+server change. The factory LAN transport is explicitly marked unauthenticated;
+encrypted profiles never fall back to plaintext.
+
+Raw API model reports are flushed to NAS before compact per-minute summaries
+are published in daily SQLite snapshot shards. These preserve receipt time,
+units, source references and estimate/quality flags. Unknown sensor time and
+target identity remain unknown. There is no local data fallback.
+
+Automatic takeover requires two verified application hosts, a cross-host NAS
+lock test, a Kubernetes Lease and a lifetime NAS lock. A replacement recovers
+pending NAS journals before subscribing. Network or NAS interruptions can leave
+capture gaps; rescheduling cannot recover reports the sensor did not retain.
+The collector's daily shards are separate from the main dashboard database.
+
 A new personal measurement project, with code here and all real records on the NAS.
 The historical application is an archived source of old data. Its GUI, report
 generator, integrations and formulas are not part of this project.
