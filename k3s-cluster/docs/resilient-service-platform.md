@@ -279,6 +279,26 @@ screen. Notification delivery may be a separate local service/client, provided
 the notice links to the relevant chat/event so the owner can discuss it with
 its context intact. No external chat or public push provider is required.
 
+Notification content is a simple short text alert, like a text message; fancy
+notification cards or an interactive notification client are not required.
+At home, route notices through the selected local screens, speakers, TV and
+phone/watch outputs. When away, the owner accepts ordinary SMS from a dedicated
+SIM/phone or compatible modem at home. This is an explicit external delivery
+option for approved generic alerts only: private records, health details, keys
+and full conversations remain local. Keep sensitive details behind authenticated
+local/Tailscale chat access. WhatsApp is an optional alternative, not a required
+dependency; ntfy/Gotify are also optional local delivery adapters.
+
+SMS can provide delivery independently of home broadband, provided the local
+gateway, power and mobile service work. It is not an offline or guaranteed
+delivery channel. Distinguish queued, submitted and delivered/unknown status,
+bound retries and expire stale routine notices. Carrier acceptance is not owner
+acknowledgement. The home/away selection and alarm-specific escalation rules
+remain configurable design details; no elaborate presence system is required.
+An SMS may arrive while remote chat is unreachable; retain the event locally
+for later discussion. Incoming SMS commands/replies are not needed for this
+notification scope and do not confer owner control authority.
+
 Include the owner's Bangle.js 2 as a notification output. Assess forwarding
 selected Android notifications through Gadgetbridge over Bluetooth, with a short
 title/body and vibration where supported. Full content and discussion stay in
