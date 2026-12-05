@@ -10,6 +10,12 @@ replica alone does not fence a partitioned previous writer.
 Build a home cluster that keeps shared services available when one machine is
 lost, then migrate existing services in small, tested steps.
 
+The [local service platform design](docs/resilient-service-platform.md) records
+the 5 December requirements for shared base services, chat and voice, owner
+access, offline development, additional GPU capacity and tested failure modes.
+The overall design is agreed as an adaptable baseline. Open-source software
+review comes next; implementation order is intentionally not selected yet.
+
 The 3 December rollout added [required double VPN](VPN.md),
 [shared operational alarms](MONITORING.md) and
 [service-specific recovery policies](service-policies.json). The alarm wall and
@@ -138,8 +144,11 @@ Node probe snapshots are in the adjacent `nodes` directory. Future infrastructur
 storage can be separated from the health application without copying private
 records into this repository.
 
-All health records, original reports, device keys, captures, images, database
-snapshots and backups remain NAS-only. K3s cluster metadata lives on each voting
+Health records, original reports, device keys, captures, images and snapshots use
+protected NAS storage normally, with approved USB backups. On 5 December the user
+also authorised temporary live USB recovery during NAS failure, including health;
+that recovery path remains to be implemented and accepted. Current mount guards
+are unchanged. K3s cluster metadata lives on each voting
 server's local disk; keep health payloads and health credentials out of cluster
 manifests, environment variables, Kubernetes Secrets and container logs.
 

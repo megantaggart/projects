@@ -35,12 +35,30 @@ margin. Test reconnect and latency with this actual layout.
 
 Set application CPU and memory requests from measured use. Reserve enough spare
 capacity for the services expected to survive a host failure. The smaller hosts
-cannot absorb every workload that fits on the GPU machine. Jobs that require the
-only GPU can remain pending if that host is unavailable.
+cannot absorb every workload that fits on the GPU machine. Currently a job that
+requires the sole accepted GPU can remain pending if that host is unavailable.
+The target is two GPU workers, a compatible alternate model endpoint and reserved
+survival capacity; planned hardware is not available capacity until commissioned.
 
 Build portable application images for AMD64 and ARM64 where needed, or constrain
 each application to compatible nodes. Hardware-dependent workloads also need
 matching device access and placement.
+
+## Shared local platform design
+
+The [service platform design](docs/resilient-service-platform.md) defines the
+5 December target: bounded base-service contracts, local chat and voice through
+multiple devices, authenticated owner access, shared knowledge and Internet search,
+information/control and events, project lifecycles and offline Git/build inputs.
+Essential services must have measured behaviour after any one compute host fails.
+
+Edge routing, DHCP, DNS and time need independent bootstrap and a backup path
+outside the primary firewall. Proposed NAS-to-USB writable recovery needs
+dataset-specific consistency, ownership fencing and verified failback. Existing
+NAS mount guards and deployed VPN restrictions remain in force until reviewed
+replacements pass acceptance. The user has authorised temporary USB recovery,
+including health data, during NAS failure. This document does not mark those
+future capabilities installed or choose their implementation order.
 
 ## Application bundles
 
@@ -88,8 +106,11 @@ Cluster-management state belongs on local disks with NAS snapshots and the K3s
 server token backed up together. Test restoration before relying on the cluster.
 [K3s backup requirements](https://docs.k3s.io/datastore/backup-restore).
 
-Health data stays on NAS. Eligible application nodes must have the required
-guarded NAS paths; missing NAS access must not create a local data fallback.
+Health data currently lives on NAS. The user has also authorised a designed,
+tested temporary USB recovery path during NAS failure, preserving private access
+and writer fencing until reconciliation back to NAS. Currently eligible
+application nodes need guarded NAS paths; missing access must not create an
+unapproved node-disk/empty-directory fallback.
 The current health dashboard reads committed snapshots and is the first health
 component to migrate, with replicas on separate application hosts.
 

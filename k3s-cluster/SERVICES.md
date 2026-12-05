@@ -36,6 +36,23 @@ Physics Learning Tree and Ink Workbook are retired. Their application containers
 and Physics startup/download jobs were stopped/disabled. NAS files and Docker
 volumes were preserved; do not delete them as part of cluster migration.
 
+## Shared-platform target
+
+The [local service platform design](docs/resilient-service-platform.md) extends
+this migration plan with shared base services and explicit failure contracts.
+Chat and voice are part of the same assistant design, with multiple devices and
+owner permissions. Shared local knowledge, public search, information/control,
+events/alarms, local repositories and project lifecycle services are designed
+together before choosing implementation order.
+
+The target adds a commissioned Ubuntu GPU worker and model request routing,
+including a smaller compatible fallback where needed. Current retained services
+above do not yet establish multi-GPU AI failover, replicated assistant session
+state or offline cold-start acceptance. Preserve the running stack until each
+replacement passes its own checks. Experimental projects need scoped resources,
+hardware bindings and reversible pause/resume/retirement, rather than ad hoc
+installation and deletion of shared dependencies.
+
 ## Spreading load
 
 The initial application hosts are the mini PC, first Dell and GPU workstation.
@@ -67,7 +84,10 @@ files and call that replication.
 Having source files on NAS does not prove every application's database and index
 are already recoverable there. Inventory and protect each volume separately.
 Live etcd stays on local storage with NAS snapshots and the matching server token.
-All health records, keys, source material and database snapshots remain NAS-only.
+Current health records, keys, source material and database snapshots use protected
+NAS storage with approved USB backups. Temporary live USB recovery during NAS
+failure is now authorised, including health, but requires its own accepted path;
+the existing application guards have not been changed.
 The single NAS and single GPU remain separate availability dependencies.
 Periodic [USB backups](docs/usb-nas-backup.md) provide independent ordinary-file
 copies after a successful run; they do not make the live NAS highly available.

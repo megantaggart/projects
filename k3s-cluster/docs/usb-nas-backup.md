@@ -36,9 +36,12 @@ headroom. Writes, partial transfers and history stay on the intended USB disk.
 
 The source projection uses private ownership for the intended backup account.
 `Current` and `History` are traversable by that account without broadening access
-to every local user. Any USB copy of NAS health material is a backup-only scope
-exception under the user's explicit NAS-backup instruction; live health storage
-remains on NAS. No clinical data, file names, keys or credentials enter Git or a
+to every local user. This copy/browsing implementation provides backup-only
+access to NAS health material; current live health storage remains on NAS.
+On 5 December the user also authorised temporary live USB recovery during NAS
+failure, including health data. That separate path must be designed and accepted;
+this backup service does not promote storage or enable application writes.
+No clinical data, file names, keys or credentials enter Git or a
 cloud service. A running database needs its established consistent snapshot, not
 an assumed-consistent copy of changing database files.
 
@@ -115,8 +118,10 @@ drives. Newly created unassigned folders raise an alarm instead of silently
 falling outside the backup. Its detailed assignment manifest and diagnostics
 stay on NAS; the shared wall receives only freshness, health and counts.
 
-Health backup copies are authorised only on the inspected USB backup disks;
-live application storage remains NAS-only. The Health writer already publishes
+Health backup copies are authorised on the inspected USB backup disks. Current
+live applications still use NAS guards; the approved future temporary USB
+recovery must preserve protections and safely reconcile back to NAS.
+The Health writer already publishes
 complete SQLite snapshots by atomic replacement. Generic copies of other live
 databases are not a point-in-time application backup: retain their consistent
 database exports/snapshots as well. Filesystem ownership exposed by a NAS mount

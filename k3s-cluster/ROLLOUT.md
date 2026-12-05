@@ -116,7 +116,33 @@ not open the Pis to ordinary cluster application placement.
 - [ ] Inventory AI containers, standalone runtimes and Python environments; automate daily release checks and versioned, tested rollouts separately from OS patching.
 - [x] Record this rollout's acceptance results, rollback instructions and remaining dependencies on NAS. Continue doing so for each later migration.
 
-## Current next action
+## Platform design review before selecting new implementation work
+
+On 5 December the user requested designing the complete shared IT/AI platform
+before deciding what to implement first. The agreed baseline is
+[local service platform design](docs/resilient-service-platform.md).
+
+- [x] Capture the agreed local/offline, multi-device chat and voice requirements.
+- [x] Record authenticated owner access, bounded service contracts, information/control,
+  events/alarms and reversible project lifecycle requirements.
+- [x] Draft edge-router redundancy, connectivity classes, local/Internet search,
+  NAS/USB recovery and offline Git/build dependency boundaries.
+- [x] Complete the major use-case and overall-behaviour review. The user agreed
+  the overall structure and authorised commit/push; refine details as work proceeds.
+- [ ] Review available open-source software against this baseline, then discuss
+  adjustments and implementation choices. Candidate notes are not final choices.
+- [ ] Review the remaining design decisions with the user; choose implementation
+  order afterwards. No host migration, network policy change, data promotion or
+  failure drill is implied by this design review.
+- [ ] Inspect and commission the incoming Ubuntu GPU worker before counting it
+  as cluster capacity; preserve the three-voter topology.
+- [ ] Define and prove recovery/data-loss targets and survival capacity for each
+  essential service, including the full chat/voice/authentication dependency path.
+
+The earlier infrastructure follow-ups below remain outstanding; their listing
+does not override the request to finish the new platform design first.
+
+## Existing operational position and follow-ups
 
 The lightweight Wi-Fi radar collector now runs as one K3s replica, with its
 device directory mounted from NAS on two eligible application hosts. Live
