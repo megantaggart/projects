@@ -223,7 +223,7 @@ requirement to implement a new program for each role. Prefer this sequence:
 | Charts and metric cards | Existing HA presentation/data plus LibreChat artifacts where suitable | Verify supported embedding/authentication; add only missing safe renderers |
 | Camera events and media | Frigate APIs/MQTT, existing HA notification blueprint/integration | Local delivery settings, event selection and output routing; exact Kodi PiP remains a device-specific test |
 | Alarms | Existing Prometheus, Alertmanager, alarm wall and HA bridge | Extend adapters/rules rather than replacing the accepted alarm system |
-| Phone/desktop delivery | Evaluate self-hosted ntfy and existing local notification clients | Offline/private delivery, authentication, Android background behaviour, acknowledgements and actual redundancy need testing |
+| Phone/desktop delivery | Telegram bot for generic remote alerts; local screens/speakers/TV/watch at home | Android background behaviour, watch forwarding, restricted content, queue/retry policy and actual delivery need testing; ntfy/Gotify optional |
 | Playback and announcements | Existing Kodi/player APIs and supported local integrations | Scoped output adapter, capability discovery and tested interruption/restoration |
 | Local Git | Git mirrors/work repositories; evaluate Forgejo if a local forge is useful | Protected local storage, snapshots, upstream sync policy, LFS/submodule/build materials |
 | Recovery and deployment | Existing K3s bundles, backup/restore tooling and supported image loading | Service-specific manifests, resource/placement rules, secrets/storage handling and acceptance |
@@ -276,28 +276,35 @@ notifications. Client/app/protocol selection follows the use-case review.
 The owner accepts a separate notification app. Use the same responsive chat,
 account, conversations and history on phone and PC, adapting layout to the
 screen. Notification delivery may be a separate local service/client, provided
-the notice links to the relevant chat/event so the owner can discuss it with
-its context intact. No external chat or public push provider is required.
+the owner can find the relevant chat/event and discuss it with its context
+intact. An authenticated link is optional; short plain text is sufficient.
+The full chat remains local; Telegram is the selected external alert transport.
 
 Notification content is a simple short text alert, like a text message; fancy
 notification cards or an interactive notification client are not required.
 At home, route notices through the selected local screens, speakers, TV and
-phone/watch outputs. When away, the owner accepts ordinary SMS from a dedicated
-SIM/phone or compatible modem at home. This is an explicit external delivery
-option for approved generic alerts only: private records, health details, keys
-and full conversations remain local. Keep sensitive details behind authenticated
-local/Tailscale chat access. WhatsApp is an optional alternative, not a required
-dependency; ntfy/Gotify are also optional local delivery adapters.
+phone/watch outputs. When away, use a Telegram bot for generic alerts such as
+`Battery alert`, `Service critical: SEARCH`, `3D print done` or
+`Research work complete`. SMS and WhatsApp are excluded from the chosen design.
+This explicitly permits the generic alert text to pass through Telegram;
+private records, health details, keys and full conversations remain local.
+Keep sensitive details behind authenticated local/Tailscale chat access.
+ntfy/Gotify remain optional local delivery adapters, not required components.
 
-SMS can provide delivery independently of home broadband, provided the local
-gateway, power and mobile service work. It is not an offline or guaranteed
-delivery channel. Distinguish queued, submitted and delivered/unknown status,
-bound retries and expire stale routine notices. Carrier acceptance is not owner
-acknowledgement. The home/away selection and alarm-specific escalation rules
-remain configurable design details; no elaborate presence system is required.
-An SMS may arrive while remote chat is unreachable; retain the event locally
-for later discussion. Incoming SMS commands/replies are not needed for this
-notification scope and do not confer owner control authority.
+Assume Internet is available through one of the configured connections for
+remote alerts. Telegram is not an offline or guaranteed delivery channel.
+Keep local outputs working when Internet/Telegram is unavailable. Distinguish
+queued, accepted and failed/unknown status; API acceptance is not proof that
+the phone displayed the notice or that the owner acknowledged an alarm.
+Bound retries, deduplicate events and expire stale routine notices. Incoming
+Telegram commands/replies are not needed for this alert scope and do not
+confer owner control authority. Retain each event locally for later discussion.
+
+Size the adapter for tens of alerts per day, well within the documented free
+Bot API limits. Routine interruptions should normally be no more than about
+one per hour: combine or defer additional updates while keeping them available
+in chat. Critical alarms retain their separate immediate-delivery/escalation
+policy. Home/away selection and exact notification rules remain configurable.
 
 Include the owner's Bangle.js 2 as a notification output. Assess forwarding
 selected Android notifications through Gadgetbridge over Bluetooth, with a short
@@ -319,10 +326,10 @@ path is unavailable, show the failure and catch up after recovery; the owner can
 repair it on returning home. An independently usable offline phone cache is not
 required. Home services must still support local use during an Internet outage.
 
-Phone notification delivery must work with the chosen private local connection,
+Phone notification delivery must support the selected local and Telegram paths,
 including the expected background/locked-phone behaviour, and be tested on the
 actual phone. Do not assume a generic website or every messaging client provides
-reliable background delivery with the required rich content and privacy.
+reliable background delivery. Telegram carries approved generic text only.
 No sensitive payloads use a public push relay or external chat backend. Any local
 device caching follows the data-class and retention policy.
 

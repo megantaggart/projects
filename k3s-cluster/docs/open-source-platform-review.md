@@ -4,6 +4,8 @@ Initial documentation review, 5 December 2026, against the
 [agreed platform design](resilient-service-platform.md). These are candidates and
 documented limitations, not installed features or results of hands-on testing.
 No model selection, migration, service deployment or network change is included.
+The owner subsequently selected Telegram for generic remote alerts; deployment
+and delivery acceptance remain separate work.
 
 ## Assessment
 
@@ -17,7 +19,7 @@ The suggested evaluation options are alternatives, not a list to install:
 
 | Option | Composition | Main trade-off |
 | --- | --- | --- |
-| A: extend the retained stack | LibreChat, local models/speech, narrow tools and event adapters; self-hosted ntfy for phone notifications if needed | Lowest migration cost; likely two phone surfaces, with notification links opening the right chat |
+| A: extend the retained stack | LibreChat, local models/speech, narrow tools and event adapters; Telegram bot for generic remote alerts | Lowest migration cost; full private chat stays local, with a separate simple alert channel |
 | B: add one assistant runtime | The same frontend, with Hermes Agent or OpenClaw where it demonstrably supplies missing memory, scheduling and background work | Potentially less custom agent code; adds state, permissions, recovery and frontend integration to prove |
 | C: messenger frontend | Private Matrix homeserver, FluffyChat, local push and an assistant bridge | Closest messaging experience; richer AI cards, project hierarchy and voice need integration, and another stateful stack must be operated |
 
@@ -86,36 +88,34 @@ client. Compare it with ntfy only if it better satisfies actual delivery needs;
 there is no requirement to run both.
 [Gotify](https://gotify.net/).
 
-**SMS: now the preferred away-from-home alert option.** The owner only needs
-plain text alerts, with local watch/speakers/screens/TV sufficient at home.
-Evaluate a dedicated inexpensive Android phone with SIM and SMSGate in Local
-Server mode, or a supported cellular modem with Gammu SMSD. Both can be driven
-locally; SMS itself still passes through the mobile operator. Do not select a
-cloud SMS gateway by default. Neither phone compatibility nor carrier delivery
-has been accepted yet.
-[SMSGate local mode](https://docs.sms-gate.app/getting-started/local-server/),
-[Gammu SMSD](https://wammu.eu/smsd/).
+**Telegram: selected generic remote alert transport.** An official bot can send
+short alerts to the owner's chat at no messaging charge at the intended volume.
+Examples include `3D print done` and `Research work complete`. Tens per day
+are comfortably within the documented guidance: avoid sustained sending above
+one message/second to one chat, 20/minute to a group, or about 30/second for free
+broadcasts across recipients. These are rate limits, not delivery guarantees.
+[Bot introduction](https://core.telegram.org/bots),
+[rate limits and free tier](https://core.telegram.org/bots/faq#how-do-i-avoid-hitting-limits).
 
-Check SMS operation on the exact current UK network/device, power recovery,
-background uptime, SIM balance/expiry, queue status and rate limits. Avoid
-buying an old 2G/3G-only dongle: the network retirement must be considered when
-choosing hardware. A generic phone is not automatically a programmable SMS
-gateway. SMS has no end-to-end encryption, so the approved external messages
-must be generic; detailed context remains in authenticated local chat.
-[Ofcom network retirement](https://www.ofcom.org.uk/phones-and-broadband/coverage-and-speeds/3g-switch-off?language=en),
-[SMS characteristics](https://support.google.com/messages/answer/13508703?hl=en).
+The owner must start the bot conversation once. Restrict the adapter to the
+approved destination and generic templates; keep tokens in protected local
+storage and out of code/logs. No public inbound endpoint is needed for outbound
+alerts. Honour throttling/retry delays, bound the local queue and deduplicate
+events. Keep all detailed event context in local chat; optional links require
+authentication and must not carry credentials. Test Android background delivery
+and Bangle.js forwarding. SMS and WhatsApp are excluded from this design.
+[Bot API](https://core.telegram.org/bots/api).
 
-**WhatsApp: optional external transport.** It is already used by the owner, but
-adds Internet/WhatsApp service dependence. An ordinary personal installation
-is not itself a supported local alert API. The documented Business Platform
-route has session/template requirements; assess those only if WhatsApp offers
-a useful advantage over the simpler SMS option. No WhatsApp automation is
-selected by this review.
-[Business messaging concepts](https://www.twilio.com/docs/whatsapp/key-concepts).
+**Signal: considered alternative.** Signal provides free end-to-end encrypted
+messaging. Community signal-cli explicitly supports server/admin notifications,
+but needs regular updates to follow server changes. Telegram's official bot
+interface is the preferred KISS fit for the agreed generic-only alert content.
+[Signal](https://signal.org/),
+[signal-cli](https://github.com/AsamK/signal-cli).
 
 **Bangle.js 2: phone-forwarded watch output.** Espruino documents Gadgetbridge
 notifications without a proprietary web service, using the current Android
-Integration watch app. Evaluate forwarding the selected ntfy/Gotify Android
+Integration watch app. Evaluate forwarding Telegram or selected local Android
 notifications to the watch, with title/body and vibration. The watch is connected
 to the phone by Bluetooth; it does not need Tailscale or an AI client. Test the
 specific notification app end to end before marking support accepted. Normal
@@ -264,9 +264,11 @@ screen-appropriate layout. Include Bangle.js watch forwarding as an additional
 output. This favours investigating A/B first; a single messenger is optional.
 Frontend/runtime selection and implementation order remain open.
 
-Subsequent clarification simplifies this further: alerts are plain text; use
-local outputs at home and SMS when away. A dedicated ntfy/Gotify client and
-WhatsApp automation are optional rather than necessary requirements. Retain the
-same responsive phone/PC chat and durable event context whichever alert adapter
-is selected. Define generic external alert templates separately from private
-chat content before enabling cellular delivery.
+Subsequent clarification selects Telegram for plain-text remote alerts, assuming
+Internet via one of the available connections. Use local outputs at home;
+ntfy/Gotify are optional. SMS and WhatsApp are excluded. Keep the same responsive
+phone/PC chat and durable private event context. Routine notifications should
+normally be limited to about one per hour, combining additional updates and
+leaving them in chat. Critical alarms have their separate immediate policy.
+Capacity planning for tens of alerts per day does not imply sending that many
+interruptions by default.
