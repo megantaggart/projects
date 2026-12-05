@@ -10,6 +10,10 @@ and logical boundaries, then discuss any design adjustments before selecting
 implementation work. Existing software notes below are candidates, not binding
 choices. Reuse should follow the requirements rather than constrain them.
 
+The [initial software review](open-source-platform-review.md) maps candidates to
+these roles and records documented limitations and proof-of-fit checks. It does
+not change the agreed scope or select a deployment.
+
 ## Agreed scope
 
 Build shared IT infrastructure and a local AI assistant for everyday use,

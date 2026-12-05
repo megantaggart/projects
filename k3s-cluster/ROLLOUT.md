@@ -129,8 +129,11 @@ before deciding what to implement first. The agreed baseline is
   NAS/USB recovery and offline Git/build dependency boundaries.
 - [x] Complete the major use-case and overall-behaviour review. The user agreed
   the overall structure and authorised commit/push; refine details as work proceeds.
-- [ ] Review available open-source software against this baseline, then discuss
-  adjustments and implementation choices. Candidate notes are not final choices.
+- [x] Complete an initial documentation review of available software against
+  this baseline; see [software review](docs/open-source-platform-review.md).
+- [ ] Discuss candidate gaps/adjustments, verify installed and released versions,
+  and complete proof-of-fit before final choices. No candidates are deployed by
+  this review.
 - [ ] Review the remaining design decisions with the user; choose implementation
   order afterwards. No host migration, network policy change, data promotion or
   failure drill is implied by this design review.

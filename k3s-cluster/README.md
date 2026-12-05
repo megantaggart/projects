@@ -13,8 +13,10 @@ lost, then migrate existing services in small, tested steps.
 The [local service platform design](docs/resilient-service-platform.md) records
 the 5 December requirements for shared base services, chat and voice, owner
 access, offline development, additional GPU capacity and tested failure modes.
-The overall design is agreed as an adaptable baseline. Open-source software
-review comes next; implementation order is intentionally not selected yet.
+The overall design is agreed as an adaptable baseline. The
+[initial software review](docs/open-source-platform-review.md) records reuse
+candidates, gaps and proof-of-fit checks. Final choices and implementation order
+remain open.
 
 The 3 December rollout added [required double VPN](VPN.md),
 [shared operational alarms](MONITORING.md) and
