@@ -61,6 +61,33 @@ historic invented score or unverified unit conversion is imported as a fact.
 
 ## Storage boundary
 
+### Wi-Fi radar collection
+
+The MR60BHA2 collector uses the existing ESPHome native API through one K3s
+replica. Its only data mount is the device's NAS live directory; the sensor does
+not mount or write the NAS itself. Profiles select encrypted transport or
+explicitly permitted factory plaintext LAN capture. An encrypted connection
+never falls back to plaintext, and unauthenticated capture remains flagged.
+
+Keep bounded raw API model journals before interpretation. These preserve the
+API fields rather than claiming UART or protobuf wire-byte evidence. Publish
+the last report per entity per host receipt minute in a daily SQLite snapshot,
+with report counts and finite-value statistics as context. Preserve missing,
+zero and nonfinite reports distinctly. Sensor measurement time, confidence and
+target identity remain unknown unless supplied and verified; receipt time is
+not substituted for measurement time. Radar rates remain estimates.
+
+Daily shards avoid rewriting the main health database for a continuous stream.
+They are not yet included in dashboard queries. Pending journals replay with
+stable source hashes after interruption, preserving partial originals and
+recording gaps. No local disk fallback is permitted.
+
+A Kubernetes Lease and a lifetime cross-host NAS lock must both be held before
+capture and publication. Revalidate ownership immediately before replacing a
+database snapshot. Recover only this collector's stale daily writer locks while
+both ownership checks hold, preserving prior lock evidence on NAS. Global
+database locks and other collectors' locks are outside this recovery scope.
+
 ### Watch sync lifecycle
 
 The planned automatic watch collector keeps a bounded temporary device backlog

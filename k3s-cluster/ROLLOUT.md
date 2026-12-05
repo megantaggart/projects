@@ -118,6 +118,15 @@ not open the Pis to ordinary cluster application placement.
 
 ## Current next action
 
+The lightweight Wi-Fi radar collector now runs as one K3s replica, with its
+device directory mounted from NAS on two eligible application hosts. Live
+capture, daily database publication, cross-host lock exclusion and a controlled
+pod move to the second host passed. Existing sensor firmware was retained.
+Factory API capture remains explicitly unauthenticated on the LAN; dashboard
+integration is still pending. Physical host loss and NAS-outage recovery remain
+separate drills. Private profiles, rendered manifests and acceptance evidence
+stay on NAS.
+
 The six-node cluster is running with three full voters and three workers. Quorum,
 worker replacement, GPU access, NAS backup and isolated restore checks have passed.
 The Kodi maintenance reboot guard is installed and deferred correctly during

@@ -17,6 +17,16 @@ pending NAS journals before subscribing. Network or NAS interruptions can leave
 capture gaps; rescheduling cannot recover reports the sensor did not retain.
 The collector's daily shards are separate from the main dashboard database.
 
+The collector is deployed with live NAS capture and a controlled move between
+two application hosts verified. Dashboard integration remains pending. This
+checks pod relocation, not a physical host failure or a full NAS outage. Detailed
+acceptance evidence and deployment inputs remain on NAS.
+
+The container requests 10 millicores and 64 MiB RAM, with limits of 500
+millicores and 256 MiB. Readiness requires current ownership and recent capture
+progress; a stalled worker also fails the liveness check. Reconnection preserves
+pending journals and deduplicates recovered imports.
+
 A new personal measurement project, with code here and all real records on the NAS.
 The historical application is an archived source of old data. Its GUI, report
 generator, integrations and formulas are not part of this project.
@@ -40,8 +50,10 @@ project directory on a scoped NAS mount. The directory must already exist, have
 no symlink redirection, and pass both network-filesystem and kernel read-only
 checks. Every requested path stays confined to that directory and is checked
 again, including nested mounts. This mode does not grant access to the parent
-Health/archive tree. Collector and import processes keep the normal
-`HEALTHDB_NAS_ROOT` configuration and its existing writer behaviour.
+Health/archive tree. General imports retain `HEALTHDB_NAS_ROOT`. The radar
+container instead sets `HEALTHDB_WRITABLE_DATA_ROOT` to its existing,
+nonsymlink device directory on an actual network filesystem. This mode confines
+reads and writes to that directory and cannot be combined with read-only mode.
 
 ## Initial foundation
 
